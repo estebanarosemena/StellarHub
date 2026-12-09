@@ -2,11 +2,13 @@
 
 # 🪐 StellarHub
 
-**The control center for your Windows PC.**
+**The control center for your PC, on Windows, macOS and Linux.**
 Live hardware stats, drivers, apps, disk space, cleanup and hardware tests, in one carefully crafted app.
 
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-FF7A66.svg)](LICENSE)
 ![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-9ED6FF.svg)
+![macOS 13+ (Apple Silicon)](https://img.shields.io/badge/macOS-13%2B%20Apple%20Silicon-9ED6FF.svg)
+![Linux x86_64](https://img.shields.io/badge/Linux-x86__64-9ED6FF.svg)
 ![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3572A5.svg)
 [![Release](https://img.shields.io/github/v/release/estebanarosemena/StellarHub?color=F4C26B)](https://github.com/estebanarosemena/StellarHub/releases/latest)
 
@@ -52,6 +54,10 @@ peripheral tester.
 Everything works with **real data from your PC**, everything that changes the system is **reversible** whenever
 possible, and the interface is designed to be a pleasure to use: smooth animations, a configurable starfield and
 no cluttered screens.
+
+It runs on **Windows 10 and 11**, and since 4.0 also on **macOS** (Apple Silicon) and **Linux**. On a Mac or a Linux
+PC it has Home, Live Monitor, Storage Checker, Benchmark Testing and Device Tester; the modules that change Windows
+itself (drivers, updates, uninstaller, optimizer…) stay on Windows. See [macOS and Linux](#-macos-and-linux-40-first-version).
 
 ## 🌗 What's new in 3.0
 
@@ -103,6 +109,9 @@ dock icon):
 > Screenshots were taken with sample data.
 
 ## 🧩 Modules
+
+> On macOS and Linux: Home, Live Monitor, Storage Checker, Benchmark Testing and Device Tester. The others work on
+> Windows itself, so they are Windows only.
 
 ### ⌂ Home
 Your PC at a glance: the real model, its components as a **tile grid** or a **3D model** you can rotate, live
@@ -192,12 +201,12 @@ under which conditions and what to do.
 - **Lighter effects on battery**: unplugged, StellarHub switches to simpler effects, a calmer starfield and slower
   live data, so it stays smooth and saves power (*Settings > Animation*, on by default). Hidden in the tray it uses
   no GPU at all.
-- **Nine languages**: English, Español, Português (Brasil), Italiano, Français, 简体中文, 日本語, Русский and Українська. It follows the Windows
+- **Nine languages**: English, Español, Português (Brasil), Italiano, Français, 简体中文, 日本語, Русский and Українська. It follows the system's
   language by default and can be changed in *Settings > General*.
 
 ## 🚀 Getting started
 
-### ◇ Install it
+### ◇ Install it (Windows)
 
 Download **`StellarHub-Setup-x.y.z.exe`** from the [latest release](https://github.com/estebanarosemena/StellarHub/releases/latest)
 and run it. By default it installs **for you only**, in `%LOCALAPPDATA%\Programs\StellarHub`: no administrator
@@ -258,7 +267,7 @@ copies of itself (`StellarHub.exe --multiprocessing-fork ...`), only while a sca
 If yours stops it, you can check the file yourself ([Verifying a download yourself](#verifying-a-download-yourself))
 or scan it on [VirusTotal](https://www.virustotal.com).
 
-### ◇ Or take it with you (portable)
+### ◇ Or take it with you (portable, Windows)
 
 Download **`StellarHub-Portable-x.y.z.zip`** from the same release and unzip it anywhere, for example a USB drive.
 Run `StellarHub.exe` inside the `StellarHub` folder: no installation. It keeps its settings in a `Data` folder next to
@@ -402,14 +411,14 @@ It can be turned off in *Settings > General*. To check a controller (buttons, tr
 
 ## 🛡️ Safety
 
-StellarHub touches sensitive parts of Windows, so it does it carefully:
+StellarHub touches sensitive parts of the system (above all on Windows), so it does it carefully:
 
 - Everything that changes the system **asks for confirmation** first.
 - Before important changes it creates a **restore point**, saves a **backup** (registry, services, startup) or
   moves deleted items to a **quarantine** they can be restored from.
 - Some areas are **never touched**: Windows itself, shared folders, personal data, critical services, kernel
   drivers and StellarHub's own folder.
-- Whatever Windows does not report is shown as "—": the app never makes up numbers.
+- Whatever the system does not report is shown as "—": the app never makes up numbers.
 
 ## 🔒 Privacy
 
@@ -463,11 +472,13 @@ certificate by [SignPath Foundation](https://signpath.org)*.
 
 ## 🏗️ How it's built
 
-- **Python** for everything that talks to Windows (`stellarhub/engine/`): live telemetry (psutil, performance
-  counters, nvidia-smi), WMI (in-process, through .NET), PowerShell only for what you ask for, Windows Update,
-  winget, pnputil…
+- **Python** for everything that talks to the system (`stellarhub/engine/`, with each system's own parts in
+  `stellarhub/platform/`). On Windows: live telemetry (psutil, performance counters, nvidia-smi), WMI (in-process,
+  through .NET), PowerShell only for what you ask for, Windows Update, winget, pnputil… On macOS and Linux: psutil and
+  the system's own tools and files.
 - **A single interface** in plain HTML, CSS and JavaScript, no frameworks (`stellarhub/ui/`), inside a native
-  window powered by [pywebview](https://pywebview.flowrl.com/) and WebView2.
+  window powered by [pywebview](https://pywebview.flowrl.com/): WebView2 on Windows, WebKit on macOS and Qt WebEngine on
+  Linux.
 - How a module is written and how it talks to the engine: [`docs/UI_CONTRACT.md`](docs/UI_CONTRACT.md).
 
 ```
@@ -480,7 +491,7 @@ stellarhub/
 ├─ instance.py             single-instance lock, handoff to / takeover from another copy
 ├─ elevation.py            administrator mode: the scheduled task and the elevated relaunch
 ├─ resume.py               the ticket that brings the elevated copy back to where you were (and what you asked)
-├─ autostart.py            "open with Windows" entry
+├─ autostart.py            "open at sign-in" entry (Run key, LaunchAgent or XDG autostart)
 ├─ log.py                  the [phase] start timeline, the log file, the last-resort error box
 ├─ winmgr.py               window mechanics: DPI, tray-panel placement, corners, WebView2 visibility
 ├─ api/                    what the interface can call (pywebview js_api), one mixin per area
@@ -488,8 +499,9 @@ stellarhub/
 ├─ tray.py                 tray icon
 ├─ engine/                 engine: one file per module, plus telemetry, system info and long-running jobs
 │  └─ removal/             leftover scanner, quarantine, cleanup and Windows startup
+├─ platform/               what differs per system: windows/, macos/, linux/ (and posix/ for both)
 └─ ui/                     interface: core, shell, modules, Home views and widget
-packaging/                 build script, PyInstaller recipe, Inno Setup installer and the portable .zip
+packaging/                 build scripts, PyInstaller recipe, Inno Setup installer, portable .zip, macOS .dmg, AppImage and .deb
 tests/                     engine tests (they never touch the system)
 docs/                      UI contract and screenshots
 designs/                   the early design explorations
@@ -513,6 +525,7 @@ designs/                   the early design explorations
 - [x] Handheld gaming PCs and small screens: compact scrolling layout, full controller navigation, handheld 3D view (2.1.0)
 - [x] 3D views for tablets, all-in-ones and mini PCs (2.1.0)
 - [x] Light mode, Health over time, Gaming and Quiet profiles, Weekly report (3.0.0)
+- [x] macOS (Apple Silicon) and Linux: Home, Live Monitor, Storage Checker, Benchmark Testing and Device Tester (4.0.0)
 - [ ] Code-signed releases (SignPath Foundation)
 
 ## 🤝 Contributing
