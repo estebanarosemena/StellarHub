@@ -77,7 +77,7 @@ WINDOWS_ONLY = {
     "test_program_size_cache", "test_programs", "test_protection_cache", "test_protection_warm_winget",
     "test_quarantine", "test_real_paths", "test_registry_backup_where", "test_removal_dataloss",
     "test_remover_background", "test_safety", "test_scanner", "test_sensors", "test_small_robustness",
-    "test_splash_handoff", "test_start_apps", "test_startup_groups", "test_store_icon_miss", "test_trust_autostart",
+    "test_splash_handoff", "test_start_apps", "test_startup_groups", "test_startup_tasks_services", "test_store_icon_miss", "test_trust_autostart",
     "test_undo_safety", "test_uninstall_watch", "test_updater", "test_warm_updates_priority", "test_wingetfail",
     # load everywhere but test Windows itself: elevation and its scheduled task, pythonnet/.NET, WinForms, the NTFS
     # MFT, 8.3 names, the event log, PowerShell, drivers, the installer and Windows' own update flow
