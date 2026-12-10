@@ -122,6 +122,24 @@ class KeepChecked(unittest.TestCase):
         self.assertEqual(self.gone, [])
         self.assertTrue(os.path.exists(third))
 
+    def test_a_copy_that_changes_while_it_is_checked_is_not_deleted(self):
+        """The two files are read whole, and a big one takes a while: a program may write it meantime. The identity is
+        asked for once more after the hashes, so what goes to the Recycle Bin is what was compared, not what a write
+        left there."""
+        seen = {"copy": 0}
+
+        def identity(p):
+            if p == self.copy:
+                seen["copy"] += 1
+                if seen["copy"] > 1:       # the second time it is asked, after the hashes: it changed under us
+                    return (7, 0, 99, 0, os.path.getsize(p), 0, 0, 0)
+            return (7, 0, 1 if p == self.keep else 2, 0, os.path.getsize(p), 0, 0, 0)
+        with mock.patch.object(storage, "_identity", side_effect=identity):
+            r = storage.trash_copy(self.copy, self.keep)
+        self.assertFalse(r["ok"], r)
+        self.assertEqual(self.gone, [])
+        self.assertTrue(os.path.exists(self.copy))
+
     def test_the_same_file_under_two_names_is_not_a_copy(self):
         os.remove(self.copy)
         os.link(self.keep, self.copy)

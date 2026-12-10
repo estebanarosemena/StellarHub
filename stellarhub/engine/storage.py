@@ -2021,6 +2021,15 @@ def _keep_problem(keep, path):
         # a file is deleted: it reads both files (the cost of one click), and the search's cache stays as it is.
         if _whole_hash(keep) != _whole_hash(path):
             return "copy", tr("It changed since the search: it is no longer the same as the copy you keep.")
+        # The two hashes are of what was on disk while they were read, and a program may write either file meanwhile
+        # (a large file takes a while to read). Both are asked for their identity once more, as late as this check
+        # can: a file that moved or changed under it is not deleted. What is left after this is the instant between
+        # this stat and the file reaching the Recycle Bin, which only the trash itself can close (the move takes the
+        # file that is there by then, not the one hashed here).
+        if _identity(path) != b:
+            return "copy", tr("It changed since the search: it is no longer the same as the copy you keep.")
+        if _identity(keep) != a:
+            return "keep", tr("The copy you keep could not be checked, so the other copies were not deleted.")
     except OSError:
         return "keep", tr("The copy you keep could not be checked, so the other copies were not deleted.")
     return None
