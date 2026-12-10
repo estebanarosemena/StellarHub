@@ -80,6 +80,21 @@ class KeepChecked(unittest.TestCase):
         self.assertFalse(storage.trash_copy(self.copy, self.keep)["ok"])
         self.assertEqual(self.gone, [])
 
+    def test_a_same_size_edit_inside_one_timestamp_tick_is_caught(self):
+        """A file system that stamps two writes with the same time (tmpfs: ~1 ms, FAT/exFAT: 2 s) leaves the tuple
+        _identity compares untouched when an edit keeps the size: the hash remembered for the kept copy must not be
+        trusted for a file changed a moment ago, or the last copy would go to the Recycle Bin."""
+        self.assertTrue(storage.trash_copy(self.copy, self.keep)["ok"])      # hashes now remembered
+        shutil.copyfile(self.keep, self.copy)
+        same_tick = lambda p: (7, 0, 1 if p == self.keep else 2, 0, os.path.getsize(p), 0, 0, 0)   # noqa: E731
+        with mock.patch.object(storage, "_identity", side_effect=same_tick):
+            with open(self.keep, "r+b") as fh:       # same size, other content, nothing in the times to show it
+                fh.write(b"Z")
+            self.gone.clear()
+            r = storage.trash_copy(self.copy, self.keep)
+        self.assertFalse(r["ok"], r)
+        self.assertEqual(self.gone, [])
+
     def test_the_same_file_under_two_names_is_not_a_copy(self):
         os.remove(self.copy)
         os.link(self.keep, self.copy)
