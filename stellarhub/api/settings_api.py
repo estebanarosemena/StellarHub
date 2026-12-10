@@ -1,6 +1,5 @@
 """Settings, language/look changes, Windows startup and administrator switches, import/export/reset."""
 import json
-import os
 from pathlib import Path
 
 from .. import autostart, config, elevation, platform, settings
@@ -108,8 +107,9 @@ class SettingsApi:
         r = self._window.create_file_dialog(webview.OPEN_DIALOG, file_types=(tr("StellarHub settings") + " (*.json)",))
         if not r:
             return None
+        path = r if isinstance(r, str) else r[0]   # (a dialog that answers with the path itself, as export_settings)
         try:
-            with open(r[0], encoding="utf-8") as fh:
+            with open(path, encoding="utf-8") as fh:
                 data = json.load(fh)
         except (OSError, ValueError):
             return False
