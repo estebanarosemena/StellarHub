@@ -253,7 +253,7 @@ class Context:
 # ================================================================ registry
 _SW_BLOCK = {"microsoft", "classes", "policies", "wow6432node", "clients", "registeredapplications",
              "odbc", "intel", "nvidia corporation", "realtek", "amd", "ati technologies", "khronos",
-             "wow6432node", "partner", "regex"}
+             "partner", "regex"}
 _CLASSES_BLOCK = {"*", "directory", "folder", "drive", "allfilesystemobjects", "clsid", "interface", "typelib",
                   "appid", "installer", "wow6432node", "applications", "systemfileassociations", "mime",
                   "local settings", "protocols", "exefile", "lnkfile", "batfile", "cmdfile", "comfile",

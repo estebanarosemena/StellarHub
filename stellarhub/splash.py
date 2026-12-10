@@ -262,7 +262,6 @@ class _Card:
         """Soft gas-giant bands on the planet, fine grooves on the ring, and the version engraved on the planet."""
         n = logo.width
         cx, cy, pr = n * .5, n * .53, n * .2
-        A = logo.getchannel("A")
         px = logo.load()
         # planet / ring masks from the colors: the planet is warm (red > blue), the ring cool (blue > red)
         warm = Image.new("L", logo.size, 0)
