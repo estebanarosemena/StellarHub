@@ -1335,20 +1335,6 @@ def _identity(path):
         close(h)
 
 
-CACHE_GUARD_S = 3.0   # a file system may stamp two writes with the same time (tmpfs: ~1 ms, FAT/exFAT: 2 s, HFS+: 1 s,
-                      # some network shares: worse): an edit that keeps the size then leaves _identity's tuple untouched,
-                      # and the hash remembered for the file would be trusted. A file modified this recently is read
-                      # again before anything is deleted on the strength of its hash.
-
-
-def _just_written(path):
-    """True when `path` was modified a moment ago, so its timestamps can't yet tell two writes apart."""
-    try:
-        return abs(time.time() - os.stat(path).st_mtime) < CACHE_GUARD_S
-    except OSError:
-        return True          # can't tell: never trusted
-
-
 def _remembered(path, slot, compute):
     """compute() (a hash of the file at `path`), or the one kept from an earlier search if the file is still the same
     (see _identity). A hash is kept only if the file did not change while it was read."""
@@ -2027,18 +2013,13 @@ def _keep_problem(keep, path):
             return "keep", tr("That copy is the same file as the one you keep, so it was not deleted.")
         if a[3:5] != b[3:5]:            # sizes differ
             return "copy", tr("It changed since the search: it is no longer the same as the copy you keep.")
-        _hashes_hold()
-        try:
-            if _just_written(keep) or _just_written(path):
-                # just edited, maybe within one timestamp tick of the hash remembered for it (see CACHE_GUARD_S):
-                # the two files of this click are read again rather than trust a hash that may be of other content
-                same = _whole_hash(keep) == _whole_hash(path)
-            else:
-                same = _remembered(keep, "whole", lambda: _whole_hash(keep)) == \
-                    _remembered(path, "whole", lambda: _whole_hash(path))
-        finally:
-            _hashes_release()
-        if not same:
+        # Both files are read again, whole, for every copy sent away: the hash the search remembered is not enough.
+        # _identity() compares size, id and times, and a file system may stamp two writes with the same time (tmpfs:
+        # ~1 ms, FAT/exFAT: 2 s, HFS+: 1 s, some network shares: worse): an edit that keeps the size then leaves that
+        # tuple untouched, so the remembered hash -- of the content before the edit -- would be served as current and
+        # the copy would go while the one the user keeps is no longer the same. This is the check that decides whether
+        # a file is deleted: it reads both files (the cost of one click), and the search's cache stays as it is.
+        if _whole_hash(keep) != _whole_hash(path):
             return "copy", tr("It changed since the search: it is no longer the same as the copy you keep.")
     except OSError:
         return "keep", tr("The copy you keep could not be checked, so the other copies were not deleted.")
