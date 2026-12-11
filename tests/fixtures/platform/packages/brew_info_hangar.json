@@ -1,0 +1,101 @@
+{
+  "formulae": [],
+  "casks": [
+    {
+      "token": "firefox",
+      "full_token": "firefox",
+      "tap": "homebrew/cask",
+      "name": [
+        "Mozilla Firefox"
+      ],
+      "desc": "Web browser",
+      "homepage": "https://www.mozilla.org/firefox/",
+      "version": "162.0",
+      "artifacts": [
+        {
+          "uninstall": [
+            {
+              "quit": "org.mozilla.firefox"
+            }
+          ]
+        },
+        {
+          "app": [
+            "Firefox.app"
+          ],
+          "target": "/Applications/Firefox.app"
+        }
+      ],
+      "auto_updates": true
+    },
+    {
+      "token": "zoom",
+      "full_token": "zoom",
+      "tap": "homebrew/cask",
+      "name": [
+        "Zoom"
+      ],
+      "desc": "Video communication and virtual meeting platform",
+      "homepage": "https://www.zoom.us/",
+      "version": "7.2.5.90525",
+      "artifacts": [
+        {
+          "uninstall": [
+            {
+              "launchctl": [
+                "us.zoom.updater",
+                "us.zoom.updater.login.check",
+                "us.zoom.ZoomDaemon"
+              ],
+              "signal": [
+                "KILL",
+                "us.zoom.xos"
+              ],
+              "pkgutil": "us.zoom.pkg.videomeeting",
+              "delete": [
+                "/Applications/zoom.us.app",
+                "/Library/Internet Plug-Ins/ZoomUsPlugIn.plugin",
+                "/Library/Logs/DiagnosticReports/zoom.us*",
+                "/Library/PrivilegedHelperTools/us.zoom.ZoomDaemon"
+              ]
+            }
+          ]
+        },
+        {
+          "pkg": [
+            "zoomusInstallerFull.pkg"
+          ]
+        }
+      ],
+      "auto_updates": true
+    },
+    {
+      "token": "rectangle",
+      "full_token": "rectangle",
+      "tap": "homebrew/cask",
+      "name": [
+        "Rectangle"
+      ],
+      "desc": "Move and resize windows using keyboard shortcuts or snap areas",
+      "homepage": "https://rectangleapp.com/",
+      "version": "2.0.5",
+      "artifacts": [
+        {
+          "uninstall": [
+            {
+              "quit": "com.knollsoft.Rectangle",
+              "login_item": "Rectangle"
+            }
+          ]
+        },
+        {
+          "app": [
+            "Rectangle.app"
+          ],
+          "target": "/Applications/Rectangle.app"
+        }
+      ],
+      "auto_updates": true
+    }
+  ]
+}

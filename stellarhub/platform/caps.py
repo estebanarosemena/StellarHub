@@ -17,7 +17,7 @@ MODULES = ("home", "monitor", "drivers", "remover", "updater", "hangar", "storag
            "benchmark", "tester", "autopilot")
 PORTABLE_MODULES = ("home", "monitor", "storage", "benchmark", "tester")
 # Phase 2 modules that have their macOS / Linux implementation (plan.md, phase 2; each one tested in CI on both)
-PHASE2_MODULES = ("updater",)   # 2.1: Program Updater through platform/<os>/packages.py
+PHASE2_MODULES = ("updater", "hangar")   # 2.1: Program Updater; 4.3.0: App Hangar (platform/<os>/packages.py)
 
 # Parts of a module, or of the app, that exist on some systems only. Windows: all True.
 FEATURES = {
@@ -52,6 +52,8 @@ FEATURES = {
     "updater.store": "Program Updater > Store (Microsoft Store apps)",
     "updater.components": "Program Updater > Components (.NET, Visual C++, WebView2, the BIOS card)",
     "updater.dev": "Program Updater > Development (pip, npm, Git, WSL)",
+    # App Hangar (4.3.0): winget's options; elsewhere Homebrew / Flathub install the one way they have
+    "hangar.scope": "App Hangar > Install for (just me / everyone), administrator mode and the installer's own window",
     # sensors (plan 2.6)
     "sensors.cpuTemp": "the processor temperature can be read without administrator rights (Windows: ACPI or a "
                        "hardware monitor; Linux: hwmon). macOS: not without root, the interface says so",
@@ -64,6 +66,7 @@ _POSIX_FEATURES = {
     "health": True, "health.restorePoints": False, "weekly": True, "backups": False,
     "settings.tools": False, "power": False, "trayFree": False, "monitor.health": False, "health.antivirus": False,
     "updater.winget": False, "updater.store": False, "updater.components": False, "updater.dev": False,
+    "hangar.scope": False,
     "sensors.cpuTemp": False,
 }
 _TABLE = {

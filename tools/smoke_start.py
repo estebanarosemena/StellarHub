@@ -6,7 +6,7 @@ made from the page itself) and the app writes what it found to a JSON file and q
 then checks it:
 
   * the page reached ui_ready within 90 s and reported no errors;
-  * the dock is exactly home, monitor, updater, storage, benchmark, tester on macOS and Linux (Windows: starts with home);
+  * the dock is exactly home, monitor, updater, hangar, storage, benchmark, tester on macOS and Linux (Windows: starts with home);
   * the dock is exactly home, monitor, storage, benchmark, tester on macOS and Linux (Windows: starts with home);
   * system.pc_info, system.displays, monitor.processes, storage.drives, benchmark.info and pcfit.assess answer ok;
   * at least 3 telemetry samples with numeric cpu, ram and ramTotal.
@@ -38,7 +38,7 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CALLS = [["system", "pc_info", []], ["system", "displays", []], ["monitor", "processes", []],
          ["storage", "drives", []], ["benchmark", "info", []], ["pcfit", "assess", []]]
-DOCK_POSIX = ["home", "monitor", "updater", "storage", "benchmark", "tester"]
+DOCK_POSIX = ["home", "monitor", "updater", "hangar", "storage", "benchmark", "tester"]
 UI_READY_S = 90.0
 PAGE_JS = r"""
 (async () => {

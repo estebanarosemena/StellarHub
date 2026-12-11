@@ -49,3 +49,51 @@ def upgrade(job, item, on_line=None):
 
 def open_system_updates():
     return _p.open_macos_updates()
+
+
+# ---------------------------------------------------------------------------------------------------- App Hangar (4.3.0)
+# Homebrew: casks and a few formulae (posix/apps.py). References: cask:<token>, formula:<name>.
+from ..posix import apps as _a  # noqa: E402
+
+
+def hangar_status():
+    """{"tool": "brew", "found": bool, "setup": "brew" when it is missing (the page offers Terminal with the official
+    command), "family": None}."""
+    found = bool(_p.which("brew"))
+    return {"tool": "brew", "found": found, "setup": None if found else "brew", "family": None, "remote": None}
+
+
+def _mine(ref):
+    p = _a.parse_ref(ref)
+    return p if p and p[0] in ("cask", "formula") else None
+
+
+def hangar_installed(job, refs):
+    got, err = _a.brew_installed(job, [r for r in refs or [] if _mine(r)])
+    return {"installed": sorted(r for r in refs or [] if r in got), "all": sorted(got), "error": err}
+
+
+def hangar_search(job, query, limit=40):
+    return _a.brew_search(job, query, limit)
+
+
+def hangar_install(job, ref, on_line=None):
+    p = _mine(ref)
+    if not p:
+        return "fail", _p.tr("This app isn't available on this system."), {}
+    return _a.brew_install(job, p[0], p[1], on_line)
+
+
+def hangar_setup(job, what, on_line=None):
+    """Homebrew is never installed here: its official command is copied and Terminal opened (the page says so)."""
+    if what != "brew":
+        return "fail", _p.tr("Not something StellarHub can set up here."), {}
+    r = _a.open_terminal(_a.BREW_INSTALL)
+    return ("done" if r["ok"] else "fail"), None if r["ok"] else _p.tr("Couldn't open Terminal."), r
+
+
+def hangar_terminal(ref):
+    """Copies `brew install ...` for that app and opens Terminal: {"ok", "cmd", "copied"}, or None for a reference
+    that isn't Homebrew's."""
+    p = _mine(ref)
+    return _a.open_terminal(_a.brew_command(p[0], p[1])) if p else None

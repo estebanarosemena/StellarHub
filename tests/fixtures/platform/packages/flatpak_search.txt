@@ -1,0 +1,5 @@
+Application ID	Name	Description	Version	Remotes
+org.mozilla.firefox	Firefox	Fast, Private & Safe Web Browser	146.0	flathub
+io.gitlab.librewolf-community	LibreWolf	A custom version of Firefox, focused on privacy	146.0-1	flathub
+org.example.Local	Local app	From another remote	1.0	myrepo
+org.mozilla.firefox	Firefox	Fast, Private & Safe Web Browser	146.0	flathub,fedora

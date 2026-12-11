@@ -9,6 +9,8 @@
     only offers all of them at once, after a question that says so, and sends confirmed=True.
 
 The shared code (finding the tools, running them, the parsers) is posix/packages.py."""
+import re
+
 from ..posix import packages as _p
 
 NATIVE = False
@@ -65,3 +67,81 @@ def upgrade(job, item, on_line=None):
 
 def open_system_updates():
     return _p.open_linux_updates()
+
+
+# ---------------------------------------------------------------------------------------------------- App Hangar (4.3.0)
+# Flathub in the user's installation, and a few developer tools from the distribution (posix/apps.py).
+# References: flatpak:<app id>, native:<binary>:<deb>|<rpm>|<arch>|<suse>.
+from ..posix import apps as _a  # noqa: E402
+
+
+def hangar_status():
+    """{"tool": "flatpak", "found": bool, "remote": "user" | "system" | None (where Flathub is), "setup": "flatpak"
+    (to install, polkit asks) | "flathub" (only the remote, no password) | None, "family": deb | rpm | arch | suse |
+    None, "native": the distribution's installer can be used}."""
+    fp = _p.which("flatpak")
+    remote = _a.flathub(fp) if fp else None
+    fam = _a.family()
+    native = bool(_p.which("pacman") and _p.which("pkexec")) if fam == "arch" else bool(_p.packagekit_client()[0])
+    return {"tool": "flatpak", "found": bool(fp), "remote": remote, "family": fam, "native": native,
+            "setup": "flatpak" if not fp else (None if remote else "flathub")}
+
+
+def _mine(ref):
+    p = _a.parse_ref(ref)
+    return p if p and p[0] in ("flatpak", "native") else None
+
+
+def hangar_installed(job, refs):
+    refs = [r for r in refs or [] if _mine(r)]
+    got, err = set(), None
+    fp = _p.which("flatpak")
+    if fp:
+        code, out, e = _p.run([fp, "list", "--app", "--columns=application"], timeout=60)
+        if code == 0:
+            got |= {f"flatpak:{a}" for a in _a.parse_flatpak_apps(out)}
+        else:
+            err = _p.last_line(e, out) or "flatpak"
+    got |= _a.native_installed(refs)
+    return {"installed": sorted(r for r in refs if r in got), "all": sorted(got), "error": err}
+
+
+def hangar_search(job, query, limit=40):
+    return _a.flatpak_search(job, query, limit)
+
+
+def hangar_install(job, ref, on_line=None):
+    p = _mine(ref)
+    if not p:
+        return "fail", _p.tr("This app isn't available on this system."), {}
+    if p[0] == "flatpak":
+        return _a.flatpak_install(job, p[1], on_line)
+    return _a.native_install(job, p[1], on_line)
+
+
+def hangar_setup(job, what, on_line=None):
+    """"flatpak": installs Flatpak from the distribution (polkit asks) and adds Flathub for the user; "flathub":
+    only adds Flathub for the user (no password). (state, message, extra)."""
+    if what not in ("flatpak", "flathub"):
+        return "fail", _p.tr("Not something StellarHub can set up here."), {}
+    fp = _p.which("flatpak")
+    if what == "flatpak" and not fp:
+        argv, why = _a.native_command("flatpak")
+        if not argv:
+            return "fail", why, {}
+        code, out = _p.stream(argv, job, on_line, timeout=1800)
+        if code is None and job is not None and getattr(job, "cancelled", False):
+            return "cancel", None, {}
+        fp = _p.which("flatpak")
+        if code not in (0, 5) or not fp:
+            if code in (126, 127) or re.search(r"not authori[sz]ed|authentication|authoriz", out or "", re.I):
+                return "fail", _p.tr("You didn't give permission, so nothing was installed."), {}
+            return "fail", _p.last_line(out) or _p.tr("Failed"), {}
+    if not fp:
+        return "fail", _p.tr("Flatpak isn't installed."), {}
+    ok, msg = _a.add_flathub(fp, on_line)
+    return ("done", None, {"relogin": what == "flatpak"}) if ok else ("fail", msg, {})
+
+
+def hangar_terminal(ref):
+    return None

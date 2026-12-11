@@ -1,0 +1,5 @@
+firefox
+firefox@beta
+firefox@developer-edition
+firefox@nightly
+multifirefox

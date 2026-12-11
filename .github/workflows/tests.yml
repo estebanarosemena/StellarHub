@@ -174,8 +174,18 @@ jobs:
           STELLARHUB_PKG_TEST: ${{ runner.os == 'Linux' && '{"where":"system","name":"stellarhub-ci-test","to":"2.0"}' || '{"where":"apps","name":"shci-test","to":"2.0"}' }}
         run: python -m unittest -v tests.test_packages_live < /dev/null
 
+      # App Hangar (4.3.0, tests/test_hangar_live.py) with the real tools: Linux adds Flathub for the user (the runner's
+      # Flatpak has none) and installs Flatseal from it; macOS installs GNU hello with Homebrew and checks that a cask
+      # whose installer asks for the password (zoom's .pkg) is never started. Inside the runner only.
+      - name: App Hangar with the real package managers
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        env:
+          STELLARHUB_PKG_LIVE: '1'
+        run: python -m unittest -v tests.test_hangar_live < /dev/null
+
       # The app itself starts with its window (tools/smoke_start.py, STELLARHUB_SMOKE): the page reaches ui_ready, SH.inApp,
-      # the dock is exactly home, monitor, updater, storage, benchmark, tester, the six engine calls of the start answer ok from
+      # the dock is exactly home, monitor, updater, hangar, storage, benchmark, tester, the six engine calls of the start answer ok from
       # the page, telemetry has numeric cpu/ram/ramTotal, and the app quits by itself. Linux: Qt (PySide6/QtWebEngine)
       # under Xvfb, with the libraries Qt's xcb plugin and Chromium need; Chromium's sandbox (it wants user namespaces,
       # which the runner's AppArmor refuses) is turned off for CI only. macOS: cocoa (WKWebView) on the runner's own

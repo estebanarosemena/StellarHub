@@ -2,5 +2,12 @@
   "Deleting for good is not available on this system: nothing was deleted.": "La suppression définitive n'est pas disponible sur ce système : rien n'a été supprimé.",
   "It can't go to the Trash (this drive has none), so it was not deleted.": "Il ne peut pas aller dans la Corbeille (ce lecteur n'en a pas), il n'a donc pas été supprimé.",
   "It couldn't be moved to the Trash (is it open, or does it need admin permissions?).": "Impossible de le déplacer dans la Corbeille (est-il ouvert, ou faut-il des droits d'administrateur ?).",
-  "It's not in the Trash, or it can't be put back from here: look for it in the Trash.": "Il n'est pas dans la Corbeille, ou il ne peut pas être restauré d'ici : cherchez-le dans la Corbeille."
+  "It's not in the Trash, or it can't be put back from here: look for it in the Trash.": "Il n'est pas dans la Corbeille, ou il ne peut pas être restauré d'ici : cherchez-le dans la Corbeille.",
+  "Couldn't add Flathub.": "Impossible d'ajouter Flathub.",
+  "Flathub doesn't have this app.": "Flathub n'a pas cette appli.",
+  "This app isn't available for this Linux.": "Cette appli n'est pas disponible pour ce Linux.",
+  "This app's installer asks for your password.": "L'installeur de cette appli demande votre mot de passe.",
+  "You didn't give permission, so nothing was installed.": "Vous n'avez pas donné l'autorisation, rien n'a donc été installé.",
+  "Not something StellarHub can set up here.": "StellarHub ne peut pas configurer cela ici.",
+  "This app isn't available on this system.": "Cette appli n'est pas disponible sur ce système."
 }

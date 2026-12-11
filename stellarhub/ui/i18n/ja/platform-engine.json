@@ -2,5 +2,12 @@
   "Deleting for good is not available on this system: nothing was deleted.": "このシステムでは完全に削除できません。何も削除されていません。",
   "It can't go to the Trash (this drive has none), so it was not deleted.": "ゴミ箱に移動できません（このドライブにはゴミ箱がありません）。削除されていません。",
   "It couldn't be moved to the Trash (is it open, or does it need admin permissions?).": "ゴミ箱に移動できませんでした（開いているか、管理者権限が必要ではありませんか？）。",
-  "It's not in the Trash, or it can't be put back from here: look for it in the Trash.": "ゴミ箱にないか、ここから元に戻せません。ゴミ箱で探してください。"
+  "It's not in the Trash, or it can't be put back from here: look for it in the Trash.": "ゴミ箱にないか、ここから元に戻せません。ゴミ箱で探してください。",
+  "Couldn't add Flathub.": "Flathub を追加できませんでした。",
+  "Flathub doesn't have this app.": "Flathub にこのアプリはありません。",
+  "This app isn't available for this Linux.": "このアプリはこの Linux では利用できません。",
+  "This app's installer asks for your password.": "このアプリのインストーラーはパスワードを求めます。",
+  "You didn't give permission, so nothing was installed.": "許可されなかったため、何もインストールされませんでした。",
+  "Not something StellarHub can set up here.": "StellarHub はここでそれを設定できません。",
+  "This app isn't available on this system.": "このアプリはこのシステムでは利用できません。"
 }

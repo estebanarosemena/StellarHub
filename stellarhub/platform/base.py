@@ -444,6 +444,33 @@ class packages:
         """bool: open the system's own updates page (macOS: System Settings > Software Update; Linux: the desktop's
         software centre), False when there is none."""
 
+    # App Hangar (4.3.0, posix/apps.py). References: cask:<token>, formula:<name> (macOS); flatpak:<app id>,
+    # native:<binary>:<deb>|<rpm>|<arch>|<suse> (Linux). Windows keeps winget (engine/hangar.py): status None, the rest
+    # NotAvailable.
+    def hangar_status():
+        """{"tool": "brew" | "flatpak", "found": bool, "setup": what the page offers to set up ("brew" | "flatpak" |
+        "flathub") or None, "remote": where Flathub is ("user" | "system" | None, Linux), "family": deb | rpm |
+        arch | suse | None (Linux)}. Quick: no network."""
+
+    def hangar_installed(job, refs):
+        """{"installed": the references of `refs` that are installed, "all": every reference installed (for search
+        results), "error": str | None}. Read-only."""
+
+    def hangar_search(job, query, limit=40):
+        """{"q", "items": [{id (a reference), name, version, source ("brew" | "flathub"), desc}], "more"}. Read-only."""
+
+    def hangar_install(job, ref, on_line=None):
+        """(state "done" | "skip" | "fail" | "cancel", message or None, extra {terminal: the user has to run it in
+        Terminal (macOS, it asks for the password)}). Checks `ref` first; never a shell; never sudo."""
+
+    def hangar_setup(job, what, on_line=None):
+        """Sets up the source the page offered: "brew" (macOS: copies the official command, opens Terminal),
+        "flatpak" (Linux: installs it, polkit asks, and adds Flathub for the user), "flathub" (only the remote).
+        (state, message, extra)."""
+
+    def hangar_terminal(ref):
+        """macOS: copies the install command of `ref` and opens Terminal: {"ok", "cmd", "copied"}; else None."""
+
 
 # ---------------------------------------------------------------------------------------------------- selfupdate
 class selfupdate:

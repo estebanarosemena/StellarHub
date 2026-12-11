@@ -11,6 +11,11 @@
   phases read from winget's output; every result goes to the history (<data>/hangar/history.json).
 - Dry run (STELLARHUB_HANGAR_DRYRUN=1, or opts.dry): a fake winget prints realistic output and installs nothing.
 The winget plumbing (streaming, table parsing, return codes) is the Program Updater's, imported as is.
+
+macOS and Linux (4.3.0): the same jobs, answered by the platform layer's packages interface (platform/posix/apps.py):
+Homebrew on macOS, Flathub (the user's installation) and a few distribution packages on Linux. The page sends each
+app's reference there ("pkg": cask:<token>, flatpak:<app id>, ...); apps outside the catalog are named by it. Windows
+never takes those paths.
 """
 import base64
 import hashlib
@@ -25,16 +30,31 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
+from .. import platform as _platform
 from ..i18n import tr
 from . import powerctl, updater as U
 from .wingetfail import open_log, close_held  # noqa: F401  (the failed row's Details and "Close X and retry")
 
 EXPORTS = {"status", "cached", "icons_cached", "history", "history_clear", "history_restore", "export_kit", "import_kit",
-           "open_log", "close_held"}
-JOBS = {"scan_installed", "search", "fetch_icons", "install"}
+           "open_log", "close_held", "open_terminal"}
+JOBS = {"scan_installed", "search", "fetch_icons", "install", "setup"}
 
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+\-]{0,127}$")
 STORE_RE = re.compile(r"^[0-9A-Z]{12}$")  # Microsoft Store product ids (9NKSQGP7F2NH)
+POSIX = _platform.POSIX
+# macOS / Linux references (their exact format is checked by platform/posix/apps.parse_ref before anything runs)
+PKG_RE = re.compile(r"^(cask|formula|flatpak|native):[A-Za-z0-9@+._:|-]{1,290}$")
+POSIX_SOURCES = ("brew", "flathub", "native")
+
+
+def _okid(i):
+    """An app id App Hangar accepts here: winget's and the Store's everywhere, a package reference on macOS / Linux."""
+    i = str(i or "")
+    return bool(ID_RE.match(i)) or (POSIX and bool(PKG_RE.match(i)))
+
+
+def _pk():
+    return _platform.get("packages")
 UA = "StellarHub/0.2 (Windows app; icon cache)"
 KIT_FORMAT = "stellarhub-hangar-kit"
 
@@ -84,6 +104,8 @@ def _dry(opts=None):
 
 
 def status():
+    if POSIX:
+        return {"admin": False, "winget": False, "dry": _dry(), "pkg": _pk().hangar_status()}
     return {"admin": U._admin(), "winget": bool(U._exe("winget")), "dry": _dry()}
 
 
@@ -128,7 +150,10 @@ def _creep(job, text, until=.9):
 
 
 def scan_installed(job, items=None):
-    """Read-only: `winget list`, matched against the catalog the UI sends ([[id, name], ...])."""
+    """Read-only: `winget list`, matched against the catalog the UI sends ([[id, name], ...]). macOS / Linux: the
+    package managers, and the UI sends [[id, name, reference], ...]."""
+    if POSIX:
+        return _scan_posix(job, items)
     if not U._exe("winget"):
         return {"winget": False, "installed": [], "ids": [], "ts": time.time()}
     job.progress(.05, tr("Checking what's installed…"))
@@ -139,6 +164,25 @@ def scan_installed(job, items=None):
         stop.set()
     res = {"winget": True, "installed": match_installed(items, rows),
            "ids": sorted({r["id"].lower() for r in rows if r.get("id")}), "ts": time.time()}
+    with _io_lock:
+        _write("installed.json", res)
+    return res
+
+
+def _scan_posix(job, items):
+    pairs = [(str(it[0]), str(it[2])) for it in items or [] if isinstance(it, (list, tuple)) and len(it) > 2
+             and _okid(it[0]) and PKG_RE.match(str(it[2] or ""))]
+    job.progress(.05, tr("Checking what's installed…"))
+    stop = _creep(job, tr("Checking what's installed…"))
+    try:
+        r = _pk().hangar_installed(job, sorted({ref for _i, ref in pairs}))
+    finally:
+        stop.set()
+    have = set(r.get("installed") or [])
+    res = {"winget": False, "installed": sorted({i for i, ref in pairs if ref in have}),
+           "ids": sorted({x.lower() for x in r.get("all") or []}), "ts": time.time()}
+    if r.get("error") and not r.get("all"):
+        res["error"] = r["error"]
     with _io_lock:
         _write("installed.json", res)
     return res
@@ -191,6 +235,16 @@ def search(job, query, limit=40):
     q = re.sub(r"\s+", " ", str(query or "")).strip()[:60]
     if len(q) < 2:
         return {"q": q, "items": []}
+    if POSIX:
+        job.progress(.05, tr("Searching…"))
+        stop = _creep(job, tr("Searching…"))
+        try:
+            r = _pk().hangar_search(job, q, limit)
+        finally:
+            stop.set()
+        inst = set((_read("installed.json", {}) or {}).get("ids") or [])
+        items = [dict(x, installed=x["id"].lower() in inst) for x in r.get("items") or [] if _okid(x.get("id"))]
+        return {"q": r.get("q", q), "items": items, "more": r.get("more", 0)}
     if not U._exe("winget"):
         return {"q": q, "items": [], "winget": False}
     job.progress(.05, tr("Searching winget…"))
@@ -359,7 +413,10 @@ def _sources(it):
     wid = it["id"]
     if it.get("icon"):
         yield _wiki_size(it["icon"])
-    if not STORE_RE.match(wid):
+    if PKG_RE.match(wid):   # macOS / Linux apps outside the catalog: Flathub's own icon, else the shared database
+        if wid.startswith("flatpak:"):
+            yield f"https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/{urllib.parse.quote(wid[8:])}.png"
+    elif not STORE_RE.match(wid):
         yield f"https://api.winstall.app/icons/next/{urllib.parse.quote(wid)}.webp"
     db = _unigetui_db()
     for k in udb_keys(wid, it.get("name") or ""):
@@ -393,7 +450,7 @@ def _fetch_one(it):
             png = None
         if png:
             return _save_png(wid, png)
-    if it.get("name"):
+    if it.get("name") and not POSIX:
         try:
             local = U.icon_for(it["name"])  # data:image/png;base64,… from the installed program
             if local and local.startswith("data:image/png;base64,"):
@@ -408,7 +465,7 @@ def _fetch_one(it):
 def fetch_icons(job, items):
     """items: [{id, name, icon?}]. Downloads the icons that aren't cached yet (a miss is retried after 3 days).
     Sends them in small batches as data.icons so they appear while the rest load; the result has them all."""
-    items = [it for it in (items or []) if isinstance(it, dict) and ID_RE.match(str(it.get("id") or ""))]
+    items = [it for it in (items or []) if isinstance(it, dict) and _okid(it.get("id"))]
     misses = _read("icon-misses.json", {})
     if not isinstance(misses, dict):
         misses = {}
@@ -613,12 +670,63 @@ def _install_one(job, it, opts, report):
     return "fail", info["text"], extra
 
 
+_POSIX_DOWN = re.compile(r"\b(downloading|fetching|receiving|download)\b", re.I)
+_POSIX_INST = re.compile(r"\b(installing|installation|moving app|moving binary|linking|pouring|artifacts|"
+                         r"running installer|unpacking|setting up)\b", re.I)
+
+
+def _fake_posix(job, it, on_line):
+    """Dry run on macOS / Linux: prints what Homebrew or Flatpak would and installs nothing.
+    STELLARHUB_HANGAR_DRYRUN_FAIL=<ref,ref> fail; STELLARHUB_HANGAR_DRYRUN_PW=<ref,ref> ask for the password."""
+    ref = str(it.get("pkg") or "")
+    env = lambda k: {x.strip().lower() for x in os.environ.get(k, "").split(",") if x.strip()}   # noqa: E731
+    speed = max(.1, float(os.environ.get("STELLARHUB_HANGAR_DRYRUN_SPEED", "1") or 1))
+    if ref.lower() in env("STELLARHUB_HANGAR_DRYRUN_PW"):
+        return "fail", tr("This app's installer asks for your password."), {"terminal": True}
+    brew = ref.startswith(("cask:", "formula:"))
+    on_line(f"==> Downloading {ref.split(':', 1)[1]}" if brew else f"Downloading {ref.split(':', 1)[1]}...")
+    for k in range(1, 11):
+        if job.cancelled:
+            return "cancel", None, {}
+        time.sleep(.12 / speed)
+        on_line(f"{'#' * k * 7} {k * 10}.0%")
+    if ref.lower() in env("STELLARHUB_HANGAR_DRYRUN_FAIL"):
+        on_line("Error: Download failed: (dry run)")
+        return "fail", "Error: Download failed: (dry run)", {}
+    on_line("==> Installing Cask " + ref.split(":", 1)[1] if brew else "Installing app/" + ref.split(":", 1)[1])
+    time.sleep(.3 / speed)
+    return "done", None, {}
+
+
+def _install_one_posix(job, it, opts, report):
+    """(state, message, extra) for one app on macOS / Linux: the reference the page sent, through the layer."""
+    if not PKG_RE.match(str(it.get("pkg") or "")):
+        return "fail", tr("This app isn't available on this system."), {}
+    st = {"phase": "down"}
+
+    def on_line(s):
+        job.log(s)
+        if _POSIX_INST.search(s):
+            if st["phase"] != "inst":
+                st["phase"] = "inst"
+                report("inst", 1)
+            return
+        m = re.search(r"(\d{1,3}(?:\.\d+)?)\s*%", s)
+        if m and st["phase"] == "down":
+            report("down", min(1.0, float(m.group(1)) / 100))
+        elif _POSIX_DOWN.search(s) and st["phase"] == "down":
+            report("down", 0)
+    if _dry(opts):
+        return _fake_posix(job, it, on_line)
+    return _pk().hangar_install(job, it["pkg"], on_line)
+
+
 def install(job, items, opts=None):
     """Installs packages one after another. items: [{id, name, source?}];
     opts: {scope: user|machine|'', skipInstalled: bool, run: <id grouping a batch in the history>, dry: bool}.
     Progress: data.items[i] = {st, p, mb, msg}."""
     opts = dict(opts or {})
-    items = [it for it in (items or []) if isinstance(it, dict) and ID_RE.match(str(it.get("id") or ""))]
+    items = [it for it in (items or []) if isinstance(it, dict) and _okid(it.get("id"))]
     states = [{"st": "queued", "p": 0, "mb": None, "msg": None, "note": None} for _ in items]
     job.data["items"] = states
     reboot = False
@@ -648,15 +756,20 @@ def install(job, items, opts=None):
                          force=turn, cur=i, items=states)
         report("down", 0)
         try:
-            with powerctl.guard(it.get("name") or it["id"]):   # an installer's own restart is stopped (#35)
-                st, msg, extra = _install_one(job, it, opts, report)
+            if POSIX:
+                st, msg, extra = _install_one_posix(job, it, opts, report)
+            else:
+                with powerctl.guard(it.get("name") or it["id"]):   # an installer's own restart is stopped (#35)
+                    st, msg, extra = _install_one(job, it, opts, report)
         except Exception as e:
             st, msg, extra = "fail", str(e)[:160], {}
         cur["st"], cur["msg"], cur["note"] = st, msg, None
         if cur.get("wait"):
             cur["wait"] = False  # ended (cancelled while waiting, or out of tries)
         if extra.get("info"):
-            cur["info"] = extra["info"]   # the codes, the installer's log and what can be done (the row's Details)
+            cur["info"] = extra["info"]
+        if extra.get("terminal"):
+            cur["terminal"] = True   # macOS: its installer asks for the password; the row offers Terminal   # the codes, the installer's log and what can be done (the row's Details)
         if extra.get("mb"):
             cur["mb"] = round(extra["mb"], 1)
         if st == "done":
@@ -664,13 +777,14 @@ def install(job, items, opts=None):
         reboot = reboot or bool(extra.get("reboot"))
         if st != "cancel":
             _history_add(run_id, {"id": it["id"], "name": str(it.get("name") or it["id"])[:80], "source": it.get("source") or "",
-                                  "st": st, "msg": msg, "at": time.time()}, {"scope": opts.get("scope") or "", "dry": dry})
+                                  "st": st, "msg": msg, "at": time.time(), **({"pkg": it["pkg"]} if POSIX and it.get("pkg") else {})},
+                         {"scope": opts.get("scope") or "", "dry": dry})
         job.progress(sum(1 for s in states if s["st"] in ("done", "skip", "fail", "cancel")) / len(states),
                      it.get("name") or it["id"], force=True, cur=i, items=states)
     ok = [it["id"] for it, s in zip(items, states) if s["st"] in ("done", "skip")]
     if ok and not dry:
         _mark_installed(ok)
-    if reboot and not dry:
+    if reboot and not dry and not POSIX:
         powerctl.restart_needed("hangar")   # [Restart now] [Later]; never a restart by itself
     return {"items": states, "reboot": reboot, "dry": dry}
 
@@ -738,12 +852,15 @@ def clean_kit(data):
         if not isinstance(a, dict):
             continue
         wid = str(a.get("id") or "").strip()
-        if not ID_RE.match(wid) or wid.lower() in seen:
+        if not _okid(wid) or wid.lower() in seen:
             continue
         seen.add(wid.lower())
         src = str(a.get("source") or "").lower()
-        apps.append({"id": wid, "name": str(a.get("name") or wid)[:80],
-                     "source": src if src in ("winget", "msstore") else ("msstore" if STORE_RE.match(wid) else "winget")})
+        if PKG_RE.match(wid):   # macOS / Linux: a package outside the catalog
+            src = src if src in POSIX_SOURCES else ("brew" if wid.startswith(("cask:", "formula:")) else "flathub")
+        elif src not in ("winget", "msstore"):
+            src = "msstore" if STORE_RE.match(wid) else "winget"
+        apps.append({"id": wid, "name": str(a.get("name") or wid)[:80], "source": src})
         if len(apps) >= 300:
             break
     if not apps:
@@ -791,3 +908,25 @@ def import_kit():
     except (OSError, ValueError):
         k = None
     return k or {"error": tr("That file isn't an App Hangar kit.")}
+
+
+# ---------------------------------------------------------------- macOS / Linux: setting up the source, Terminal
+def setup(job, what):
+    """What the page offers when the source is missing (platform hangar_setup): "brew" (macOS: the official command
+    copied and Terminal opened), "flatpak" (Linux: installed by the distribution, polkit asks; then Flathub for the
+    user) or "flathub" (only the remote). {"state", "msg", ...extra, "status": the new status}."""
+    if not POSIX:
+        raise _platform.NotAvailable("hangar.setup")
+    if what not in ("brew", "flatpak", "flathub"):
+        return {"state": "fail", "msg": tr("Not something StellarHub can set up here.")}
+    job.progress(.05, tr("Setting it up…"))
+    st, msg, extra = _pk().hangar_setup(job, what, job.log)
+    return {"state": st, "msg": msg, **(extra or {}), "status": status()}
+
+
+def open_terminal(ref):
+    """macOS: copies `brew install ...` for that app and opens Terminal (its installer asks for the password, which
+    StellarHub never handles). {"ok", "cmd", "copied"} or None."""
+    if not POSIX or not PKG_RE.match(str(ref or "")):
+        return None
+    return _pk().hangar_terminal(str(ref))

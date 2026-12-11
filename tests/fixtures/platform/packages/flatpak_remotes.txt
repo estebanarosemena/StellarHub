@@ -1,0 +1,3 @@
+fedora	system,oci
+flathub	system
+flathub	user

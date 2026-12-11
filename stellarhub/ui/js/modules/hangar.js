@@ -1,5 +1,7 @@
 /* StellarHub · App Hangar: pick the apps you want and install them all at once with winget (like Ninite or winstall).
    Inside the app everything is REAL (stellarhub/engine/hangar.py): what is installed, winget search, icons, installs.
+   macOS and Linux (4.3.0): the same screens with Homebrew, and with Flathub (plus a few distribution packages); each
+   catalog app has its package there in PKG, and apps of their own are added at the end of the catalog (M, L).
    Outside the app (browser, design tests) the same screens run on sample data and the queue is simulated. */
 'use strict';
 (() => {
@@ -20,6 +22,14 @@ let REAL = false;
 SH.apiReady.then(a => { REAL = !!a; });
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/;
 const STORE_RE = /^[0-9A-Z]{12}$/;
+/* 4.3.0: this system. On macOS / Linux an app is installed by its package reference (cask:<token>, formula:<name>,
+   flatpak:<app id>, native:<binary>:<deb>|<rpm>|<arch>|<suse>), which is also the id of an app outside the catalog */
+const HOST = (SH.caps && SH.caps.os) || 'windows';
+const POSIX = HOST !== 'windows';
+const PKG_RE = /^(cask|formula|flatpak|native):[A-Za-z0-9@+._:|-]{1,290}$/;
+const MINE = HOST === 'macos' ? /^(cask|formula):/ : HOST === 'linux' ? /^(flatpak|native):/ : /(?!)/;
+const okId = id => ID_RE.test(id || '') || (POSIX && PKG_RE.test(id || ''));
+const HOME_SRC = HOST === 'macos' ? 'Homebrew' : HOST === 'linux' ? 'Flathub' : 'winget';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 /* ---------------- categories ---------------- */
@@ -36,6 +46,9 @@ const CAT = Object.fromEntries(CATS.map(c => [c.id, c]));
    share codes, so only ever append at the end; to retire an app, replace its entry with null.
    The last field is an icon URL, only where winstall's icon API (the default, keyed by id) has none or a poor one. */
 const A = (id, name, pub, cat, desc, icon) => ({ id, name, pub, cat, desc, icon, source: STORE_RE.test(id) ? 'msstore' : 'winget' });
+/* 4.3.0: apps of macOS (a Homebrew cask) and of Linux (a Flathub app) only, named by their package; Windows never shows them */
+const M = (id, name, pub, cat, desc, icon) => ({ id, name, pub, cat, desc, icon, source: 'brew', only: 'macos' });
+const L = (id, name, pub, cat, desc, icon) => ({ id, name, pub, cat, desc, icon, source: 'flathub', only: 'linux' });
 const CATALOG = [
 /* browsers */
   A('Google.Chrome', 'Google Chrome', 'Google', 'browsers', t('Fast browser that syncs with your Google account.')),
@@ -202,19 +215,140 @@ const CATALOG = [
   A('Microsoft.XNARedist', 'XNA Framework 4.0', 'Microsoft', 'runtimes', t('Needed by some older indie games.'), 'https://community.chocolatey.org/content/packageimages/xna31.3.1.0.20160105.png'),
   A('CreativeTechnology.OpenAL', 'OpenAL', 'Creative Labs', 'runtimes', t('3D audio library some games use.')),
   A('Microsoft.DotNet.AspNetCore.8', 'ASP.NET Core Runtime 8', 'Microsoft', 'runtimes', t('Runs ASP.NET Core 8 apps and services.')),
+  /* 4.3.0: macOS only (Homebrew casks, checked with formulae.brew.sh) */
+  M('cask:rectangle', 'Rectangle', 'Ryan Hanson', 'utilities', t('Snap windows to halves and corners with shortcuts.')),
+  M('cask:the-unarchiver', 'The Unarchiver', 'MacPaw', 'utilities', t('Opens ZIP, RAR, 7z and almost any other archive.')),
+  M('cask:keka', 'Keka', 'aONe', 'utilities', t('Make and open compressed files.')),
+  M('cask:stats', 'Stats', 'Serhiy Mytrovtsiy', 'utilities', t('Processor, memory, disk and network in the menu bar.')),
+  M('cask:alt-tab', 'AltTab', 'Louis Pontoise', 'utilities', t('Switch between windows the way Windows does.')),
+  M('cask:raycast', 'Raycast', 'Raycast', 'productivity', t('A fast launcher with commands and extensions.')),
+  M('cask:jordanbaird-ice', 'Ice', 'Jordan Baird', 'utilities', t('Hide and tidy the icons in the menu bar.')),
+  M('cask:iina', 'IINA', 'IINA', 'media', t('Modern video player made for the Mac.')),
+  M('cask:pearcleaner', 'Pearcleaner', 'Alin Lupascu', 'utilities', t('Uninstall apps together with the files they leave behind.')),
+  M('cask:maccy', 'Maccy', 'Alexey Rodionov', 'productivity', t('Your clipboard history, one shortcut away.')),
+  M('cask:shottr', 'Shottr', 'Max Kozlov', 'utilities', t('Screenshots you can annotate, measure and scroll.')),
+  M('cask:monitorcontrol', 'MonitorControl', 'MonitorControl', 'utilities', t('Brightness and volume keys for external displays.')),
+  M('cask:skim', 'Skim', 'Skim', 'productivity', t('PDF reader made for notes and highlights.')),
+  /* 4.3.0: Linux only (Flathub, all verified by their publisher) */
+  L('flatpak:com.github.tchx84.Flatseal', 'Flatseal', 'Martin Abente Lahaye', 'security', t('Review and change what each Flatpak app may access.')),
+  L('flatpak:com.mattjakeman.ExtensionManager', 'Extension Manager', 'Matthew Jakeman', 'utilities', t('Find and install GNOME Shell extensions.')),
+  L('flatpak:io.missioncenter.MissionCenter', 'Mission Center', 'Mission Center Developers', 'utilities', t('See how the processor, memory, disks, network and graphics are used.')),
+  L('flatpak:io.github.flattool.Warehouse', 'Warehouse', 'Flattool', 'utilities', t('Manage Flatpak apps, their data and their versions.')),
+  L('flatpak:org.gnome.World.PikaBackup', 'Pika Backup', 'Small Mammal Collective', 'utilities', t('Simple backups of your files, on a schedule.')),
+  L('flatpak:com.usebottles.bottles', 'Bottles', 'Bottles Developers', 'gaming', t('Run Windows apps and games with Wine.')),
+  L('flatpak:net.davidotek.pupgui2', 'ProtonUp-Qt', 'DavidoTek', 'gaming', t('Install Proton-GE and other compatibility tools.')),
+  L('flatpak:net.lutris.Lutris', 'Lutris', 'Lutris Team', 'gaming', t('One library for your games from every store.')),
+  L('flatpak:com.github.qarmin.czkawka', 'Czkawka', 'Rafał Mikrut', 'utilities', t('Find duplicate files, similar pictures and empty folders.')),
+  L('flatpak:io.github.cboxdoerfer.FSearch', 'FSearch', 'Christian Boxdörfer', 'utilities', t('Find files by name instantly.')),
+  L('flatpak:org.flameshot.Flameshot', 'Flameshot', 'Flameshot', 'utilities', t('Take screenshots and mark them up.')),
+  L('flatpak:org.kde.okular', 'Okular', 'KDE', 'productivity', t('Read and annotate PDFs and other documents.')),
+  L('flatpak:io.github.jonmagon.kdiskmark', 'KDiskMark', 'Jonathan Magon', 'utilities', t('Measure how fast your drives read and write.')),
+  L('flatpak:com.rustdesk.RustDesk', 'RustDesk', 'RustDesk', 'productivity', t('Open-source remote desktop.')),
+  L('flatpak:io.github.thetumultuousunicornofdarkness.cpu-x', 'CPU-X', 'TheTumultuousUnicornOfDarkness', 'utilities', t('Details about your processor, motherboard and memory.')),
+  L('flatpak:org.kde.isoimagewriter', 'ISO Image Writer', 'KDE', 'utilities', t('Write a system image to a USB drive.')),
 ];
+/* macOS and Linux (4.3.0): each catalog app's package there, [macOS, Linux] ('' = not there). Checked against
+   Homebrew's and Flathub's own data (StellarHub-analysis/hangar-4.3.0/mapping.py; run it again each version). */
+const PKG = {
+  'Google.Chrome': ['cask:google-chrome', 'flatpak:com.google.Chrome'], 'Mozilla.Firefox': ['cask:firefox', 'flatpak:org.mozilla.firefox'],
+  'Brave.Brave': ['cask:brave-browser', 'flatpak:com.brave.Browser'], 'Microsoft.Edge': ['cask:microsoft-edge', 'flatpak:com.microsoft.Edge'],
+  'Vivaldi.Vivaldi': ['cask:vivaldi', 'flatpak:com.vivaldi.Vivaldi'], 'Opera.Opera': ['cask:opera', 'flatpak:com.opera.Opera'],
+  'Opera.OperaGX': ['cask:opera-gx', ''], 'LibreWolf.LibreWolf': ['cask:librewolf', 'flatpak:io.gitlab.librewolf-community'],
+  'Zen-Team.Zen-Browser': ['cask:zen', 'flatpak:app.zen_browser.zen'],
+  'TorProject.TorBrowser': ['cask:tor-browser', 'flatpak:org.torproject.torbrowser-launcher'],
+  'Discord.Discord': ['cask:discord', 'flatpak:com.discordapp.Discord'],
+  'Telegram.TelegramDesktop': ['cask:telegram-desktop', 'flatpak:org.telegram.desktop'], '9NKSQGP7F2NH': ['cask:whatsapp', ''],
+  'OpenWhisperSystems.Signal': ['cask:signal', 'flatpak:org.signal.Signal'], 'SlackTechnologies.Slack': ['cask:slack', 'flatpak:com.slack.Slack'],
+  'Microsoft.Teams': ['cask:microsoft-teams', ''], 'Zoom.Zoom': ['cask:zoom', 'flatpak:us.zoom.Zoom'],
+  'Mozilla.Thunderbird': ['cask:thunderbird', 'flatpak:org.mozilla.thunderbird'], 'Rakuten.Viber': ['cask:viber', 'flatpak:com.viber.Viber'],
+  'TeamSpeakSystems.TeamSpeakClient': ['cask:teamspeak-client', 'flatpak:com.teamspeak.TeamSpeak'],
+  'VideoLAN.VLC': ['cask:vlc', 'flatpak:org.videolan.VLC'], 'Spotify.Spotify': ['cask:spotify', 'flatpak:com.spotify.Client'],
+  'PeterPawlowski.foobar2000': ['cask:foobar2000', ''], 'Audacity.Audacity': ['cask:audacity', 'flatpak:org.audacityteam.Audacity'],
+  'HandBrake.HandBrake': ['cask:handbrake-app', 'flatpak:fr.handbrake.ghb'], 'Plex.Plex': ['cask:plex', 'flatpak:tv.plex.PlexDesktop'],
+  'Jellyfin.JellyfinMediaPlayer': ['cask:jellyfin-media-player', 'flatpak:org.jellyfin.JellyfinDesktop'],
+  'XBMCFoundation.Kodi': ['cask:kodi', 'flatpak:tv.kodi.Kodi'], 'MediaArea.MediaInfo.GUI': ['cask:mediainfo', 'flatpak:net.mediaarea.MediaInfo'],
+  'GIMP.GIMP.3': ['cask:gimp', 'flatpak:org.gimp.GIMP'], 'KDE.Krita': ['cask:krita', 'flatpak:org.kde.krita'],
+  'Inkscape.Inkscape': ['cask:inkscape', 'flatpak:org.inkscape.Inkscape'],
+  'BlenderFoundation.Blender': ['cask:blender', 'flatpak:org.blender.Blender'],
+  'OBSProject.OBSStudio': ['cask:obs', 'flatpak:com.obsproject.Studio'], 'Meltytech.Shotcut': ['cask:shotcut', 'flatpak:org.shotcut.Shotcut'],
+  'KDE.Kdenlive': ['cask:kdenlive', 'flatpak:org.kde.kdenlive'], 'darktable.darktable': ['', 'flatpak:org.darktable.Darktable'],
+  'Figma.Figma': ['cask:figma', ''], 'FreeCAD.FreeCAD': ['cask:freecad', 'flatpak:org.freecad.FreeCAD'], 'LMMS.LMMS': ['', 'flatpak:io.lmms.LMMS'],
+  'Upscayl.Upscayl': ['cask:upscayl', 'flatpak:org.upscayl.Upscayl'], 'Valve.Steam': ['cask:steam', 'flatpak:com.valvesoftware.Steam'],
+  'EpicGames.EpicGamesLauncher': ['cask:epic-games', ''], 'GOG.Galaxy': ['cask:gog-galaxy', ''], 'ElectronicArts.EADesktop': ['cask:ea', ''],
+  'Blizzard.BattleNet': ['cask:battle-net', ''], 'HeroicGamesLauncher.HeroicGamesLauncher': ['cask:heroic', 'flatpak:com.heroicgameslauncher.hgl'],
+  'Parsec.Parsec': ['cask:parsec', 'flatpak:com.parsecgaming.parsec'],
+  'MoonlightGameStreamingProject.Moonlight': ['cask:moonlight', 'flatpak:com.moonlight_stream.Moonlight'],
+  'Overwolf.CurseForge': ['cask:curseforge', 'flatpak:com.overwolf.curseforge'],
+  'PrismLauncher.PrismLauncher': ['cask:prismlauncher', 'flatpak:org.prismlauncher.PrismLauncher'],
+  'Mojang.MinecraftLauncher': ['cask:minecraft', 'flatpak:com.mojang.Minecraft'],
+  'Microsoft.VisualStudioCode': ['cask:visual-studio-code', 'flatpak:com.visualstudio.code'],
+  'Git.Git': ['formula:git', 'native:git:git|git|git|git'], 'GitHub.GitHubDesktop': ['cask:github', 'flatpak:io.github.shiftey.Desktop'],
+  'GitHub.cli': ['formula:gh', 'native:gh:gh|gh|github-cli|gh'],
+  'Python.Python.3.13': ['formula:python@3.13', 'native:python3:python3|python3|python|python3'],
+  'OpenJS.NodeJS.LTS': ['formula:node', 'native:node:nodejs|nodejs|nodejs|'], 'Microsoft.PowerShell': ['formula:powershell', ''],
+  'VSCodium.VSCodium': ['cask:vscodium', 'flatpak:com.vscodium.codium'], 'Anysphere.Cursor': ['cask:grok-build-app', ''],
+  'JetBrains.Toolbox': ['cask:jetbrains-toolbox', ''], 'Google.AndroidStudio': ['cask:android-studio', 'flatpak:com.google.AndroidStudio'],
+  'Docker.DockerDesktop': ['cask:docker-desktop', ''], 'Postman.Postman': ['cask:postman', 'flatpak:com.getpostman.Postman'],
+  'DBeaver.DBeaver.Community': ['cask:dbeaver-community', 'flatpak:io.dbeaver.DBeaverCommunity'],
+  'PuTTY.PuTTY': ['', 'flatpak:uk.org.greenend.chiark.sgtatham.putty'], 'Oracle.VirtualBox': ['cask:virtualbox', ''],
+  'Rustlang.Rustup': ['formula:rustup', ''], 'GoLang.Go': ['formula:go', 'native:go:golang|golang|go|go'], 'astral-sh.uv': ['formula:uv', ''],
+  'GodotEngine.GodotEngine': ['cask:godot', 'flatpak:org.godotengine.Godot'],
+  'TheDocumentFoundation.LibreOffice': ['cask:libreoffice', 'flatpak:org.libreoffice.LibreOffice'],
+  'ONLYOFFICE.DesktopEditors': ['cask:onlyoffice', 'flatpak:org.onlyoffice.desktopeditors'],
+  'Obsidian.Obsidian': ['cask:obsidian', 'flatpak:md.obsidian.Obsidian'], 'Notion.Notion': ['cask:notion', ''],
+  'Joplin.Joplin': ['cask:joplin', 'flatpak:net.cozic.joplin_desktop'], 'Logseq.Logseq': ['cask:logseq', 'flatpak:com.logseq.Logseq'],
+  'Adobe.Acrobat.Reader.64-bit': ['cask:adobe-acrobat-reader', ''], 'DigitalScholar.Zotero': ['cask:zotero', 'flatpak:org.zotero.Zotero'],
+  'Anki.Anki': ['cask:anki', 'flatpak:net.ankiweb.Anki'], 'calibre.calibre': ['cask:calibre', 'flatpak:com.calibre_ebook.calibre'],
+  'Doist.Todoist': ['cask:todoist-app', 'flatpak:com.todoist.Todoist'], 'Google.GoogleDrive': ['cask:google-drive', ''],
+  'Dropbox.Dropbox': ['cask:dropbox', 'flatpak:com.dropbox.Client'], 'Microsoft.OneDrive': ['cask:onedrive', ''],
+  'Giorgiotani.Peazip': ['', 'flatpak:io.github.peazip.PeaZip'], 'qBittorrent.qBittorrent': ['', 'flatpak:org.qbittorrent.qBittorrent'],
+  'AnyDesk.AnyDesk': ['cask:anydesk', 'flatpak:com.anydesk.Anydesk'], 'TeamViewer.TeamViewer': ['cask:teamviewer', ''],
+  'LocalSend.LocalSend': ['cask:localsend', 'flatpak:org.localsend.localsend_app'], 'Balena.Etcher': ['cask:etcher', ''],
+  'Bitwarden.Bitwarden': ['cask:bitwarden', 'flatpak:com.bitwarden.desktop'],
+  'KeePassXCTeam.KeePassXC': ['cask:keepassxc', 'flatpak:org.keepassxc.KeePassXC'],
+  'AgileBits.1Password': ['cask:1password', 'flatpak:com.onepassword.OnePassword'],
+  'Proton.ProtonPass': ['cask:proton-pass', 'flatpak:me.proton.Pass'], 'Malwarebytes.Malwarebytes': ['cask:malwarebytes', ''],
+  'Proton.ProtonVPN': ['cask:protonvpn', 'flatpak:com.protonvpn.www'], 'MullvadVPN.MullvadVPN': ['cask:mullvad-vpn', ''],
+  'NordSecurity.NordVPN': ['cask:nordvpn', ''], 'Tailscale.Tailscale': ['cask:tailscale-app', ''], 'IDRIX.VeraCrypt': ['cask:veracrypt', ''],
+  'Cryptomator.Cryptomator': ['cask:cryptomator', 'flatpak:org.cryptomator.Cryptomator'], 'EclipseAdoptium.Temurin.21.JRE': ['cask:temurin@21', '']
+};
+/* casks whose installer is a .pkg (it asks for the password: the queue offers Terminal) */
+const PW = new Set(['cask:microsoft-teams', 'cask:zoom', 'cask:gog-galaxy', 'cask:ea', 'cask:parsec', 'cask:virtualbox', 'cask:adobe-acrobat-reader', 'cask:google-drive', 'cask:onedrive', 'cask:teamviewer', 'cask:malwarebytes', 'cask:mullvad-vpn', 'cask:nordvpn', 'cask:tailscale-app', 'cask:veracrypt', 'cask:temurin@21']);
+/* Flathub packages their publisher doesn't make (Flathub's own, as usual for closed apps): said on the tile */
+const COMMUNITY = new Set(['flatpak:com.google.Chrome', 'flatpak:com.microsoft.Edge', 'flatpak:com.vivaldi.Vivaldi', 'flatpak:com.opera.Opera',
+  'flatpak:org.signal.Signal', 'flatpak:com.slack.Slack', 'flatpak:us.zoom.Zoom', 'flatpak:com.teamspeak.TeamSpeak', 'flatpak:org.videolan.VLC',
+  'flatpak:com.spotify.Client', 'flatpak:org.audacityteam.Audacity', 'flatpak:org.blender.Blender', 'flatpak:org.darktable.Darktable',
+  'flatpak:io.lmms.LMMS', 'flatpak:com.valvesoftware.Steam', 'flatpak:com.parsecgaming.parsec', 'flatpak:com.mojang.Minecraft',
+  'flatpak:com.visualstudio.code', 'flatpak:io.github.shiftey.Desktop', 'flatpak:com.google.AndroidStudio', 'flatpak:com.getpostman.Postman',
+  'flatpak:io.dbeaver.DBeaverCommunity', 'flatpak:uk.org.greenend.chiark.sgtatham.putty', 'flatpak:org.godotengine.Godot',
+  'flatpak:net.cozic.joplin_desktop', 'flatpak:org.zotero.Zotero', 'flatpak:com.calibre_ebook.calibre', 'flatpak:com.todoist.Todoist',
+  'flatpak:com.dropbox.Client', 'flatpak:com.anydesk.Anydesk', 'flatpak:me.proton.Pass', 'flatpak:com.protonvpn.www']);
 const BY = {};
 CATALOG.forEach((a, i) => { if (a) { a.n = i; BY[a.id] = a; } });
-const APPS = CATALOG.filter(Boolean);
+/* the package of app a here ('' when it has none), whether it exists here, and where it comes from */
+const pkgOf = a => !a ? '' : PKG_RE.test(a.id) ? a.id : ((PKG[a.id] || [])[HOST === 'macos' ? 0 : 1] || '');
+const avail = a => !!a && (POSIX ? MINE.test(pkgOf(a)) : !a.only && ID_RE.test(a.id));
+const srcOf = a => { if (!POSIX) return a.source || 'winget'; const p = pkgOf(a); return /^(cask|formula):/.test(p) ? 'brew' : p.startsWith('native:') ? 'native' : 'flathub'; };
+const srcLabel = s => s === 'native' ? t('Your distribution') : ({ brew: 'Homebrew', flathub: 'Flathub', msstore: 'Microsoft Store' })[s] || 'winget';
+const APPS = CATALOG.filter(avail);
+const PKG_IDS = new Set(APPS.map(pkgOf));
 
 /* ---------------- ready-made kits ---------------- */
 const KITS = [
   { id: 'essentials', n: t('Essentials'), d: t('The apps almost every PC needs.'), ic: 'sparkle', c: 'var(--accent)',
-    apps: ['Google.Chrome', '7zip.7zip', 'VideoLAN.VLC', 'voidtools.Everything', 'ShareX.ShareX', 'SumatraPDF.SumatraPDF', 'TheDocumentFoundation.LibreOffice', 'Microsoft.VCRedist.2015+.x64', 'Microsoft.DotNet.DesktopRuntime.8'] },
-  { id: 'fresh', n: t('Fresh Windows'), d: t('Tools and runtimes worth having on a clean install.'), ic: 'windows', c: 'var(--accent2)',
+    apps: ['Google.Chrome', '7zip.7zip', 'VideoLAN.VLC', 'voidtools.Everything', 'ShareX.ShareX', 'SumatraPDF.SumatraPDF', 'TheDocumentFoundation.LibreOffice', 'Microsoft.VCRedist.2015+.x64', 'Microsoft.DotNet.DesktopRuntime.8'],
+    mac: ['cask:the-unarchiver', 'cask:rectangle', 'cask:raycast', 'cask:maccy', 'cask:shottr'],
+    linux: ['flatpak:com.github.tchx84.Flatseal', 'flatpak:org.flameshot.Flameshot', 'flatpak:io.github.cboxdoerfer.FSearch', 'flatpak:org.kde.okular', 'Giorgiotani.Peazip'] },
+  { id: 'freshmac', only: 'macos', n: t('Fresh Mac'), d: t('Small tools that make a new Mac nicer to use.'), ic: 'os', c: 'var(--accent2)',
+    apps: ['cask:rectangle', 'cask:alt-tab', 'cask:stats', 'cask:jordanbaird-ice', 'cask:the-unarchiver', 'cask:pearcleaner', 'cask:monitorcontrol', 'cask:iina', 'cask:maccy'] },
+  { id: 'freshlinux', only: 'linux', n: t('Fresh Linux'), d: t('Tools worth having on a new Linux install.'), ic: 'os', c: 'var(--accent2)',
+    apps: ['flatpak:com.github.tchx84.Flatseal', 'flatpak:com.mattjakeman.ExtensionManager', 'flatpak:io.missioncenter.MissionCenter', 'flatpak:io.github.flattool.Warehouse', 'flatpak:org.gnome.World.PikaBackup', 'flatpak:com.github.qarmin.czkawka', 'flatpak:io.github.jonmagon.kdiskmark', 'Giorgiotani.Peazip'] },
+  { id: 'fresh', only: 'windows', n: t('Fresh Windows'), d: t('Tools and runtimes worth having on a clean install.'), ic: 'windows', c: 'var(--accent2)',
     apps: ['Microsoft.PowerToys', '7zip.7zip', 'voidtools.Everything', 'File-New-Project.EarTrumpet', 'Microsoft.WindowsTerminal', 'OO-Software.ShutUp10', 'Klocman.BulkCrapUninstaller', 'Microsoft.VCRedist.2015+.x64', 'Microsoft.VCRedist.2015+.x86', 'Microsoft.DotNet.DesktopRuntime.8', 'Microsoft.EdgeWebView2Runtime'] },
   { id: 'gamer', n: t('Gamer'), d: t('Every launcher, voice chat and the runtimes games need.'), ic: 'hg-pad', c: '#FF8FB1',
-    apps: ['Valve.Steam', 'EpicGames.EpicGamesLauncher', 'GOG.Galaxy', '9MV0B5HZVK9Z', 'Discord.Discord', 'Playnite.Playnite', 'Guru3D.Afterburner', 'Microsoft.DirectX', 'Microsoft.VCRedist.2015+.x64', 'Microsoft.VCRedist.2015+.x86', 'Microsoft.DotNet.DesktopRuntime.8'] },
+    apps: ['Valve.Steam', 'EpicGames.EpicGamesLauncher', 'GOG.Galaxy', '9MV0B5HZVK9Z', 'Discord.Discord', 'Playnite.Playnite', 'Guru3D.Afterburner', 'Microsoft.DirectX', 'Microsoft.VCRedist.2015+.x64', 'Microsoft.VCRedist.2015+.x86', 'Microsoft.DotNet.DesktopRuntime.8'],
+    mac: ['HeroicGamesLauncher.HeroicGamesLauncher', 'PrismLauncher.PrismLauncher', 'MoonlightGameStreamingProject.Moonlight'],
+    linux: ['HeroicGamesLauncher.HeroicGamesLauncher', 'flatpak:net.lutris.Lutris', 'flatpak:com.usebottles.bottles', 'flatpak:net.davidotek.pupgui2', 'PrismLauncher.PrismLauncher', 'MoonlightGameStreamingProject.Moonlight'] },
   { id: 'dev', n: t('Developer'), d: t('Editor, Git, terminals, languages and containers.'), ic: 'code', c: 'var(--ok)',
     apps: ['Microsoft.VisualStudioCode', 'Git.Git', 'GitHub.GitHubDesktop', 'GitHub.cli', 'Microsoft.WindowsTerminal', 'Microsoft.PowerShell', 'Python.Python.3.13', 'OpenJS.NodeJS.LTS', 'astral-sh.uv', 'Docker.DockerDesktop', 'Postman.Postman', 'Notepad++.Notepad++'] },
   { id: 'creator', n: t('Creator'), d: t('Edit photos, video, audio and 3D, and stream.'), ic: 'palette', c: '#FFB27A',
@@ -222,9 +356,10 @@ const KITS = [
   { id: 'student', n: t('Student'), d: t('Office, notes, references and video classes.'), ic: 'hg-cap', c: '#F4C26B',
     apps: ['TheDocumentFoundation.LibreOffice', 'DigitalScholar.Zotero', 'Anki.Anki', 'Obsidian.Obsidian', 'SumatraPDF.SumatraPDF', 'Zoom.Zoom', 'Google.GoogleDrive', 'Mozilla.Firefox'] },
   { id: 'remote', n: t('Remote work'), d: t('Meetings, chat, shared files and remote access.'), ic: 'hg-brief', c: '#8EA2FF',
-    apps: ['Zoom.Zoom', 'Microsoft.Teams', 'SlackTechnologies.Slack', 'Notion.Notion', 'Dropbox.Dropbox', 'AnyDesk.AnyDesk', 'Bitwarden.Bitwarden', 'Mozilla.Thunderbird'] },
+    apps: ['Zoom.Zoom', 'Microsoft.Teams', 'SlackTechnologies.Slack', 'Notion.Notion', 'Dropbox.Dropbox', 'AnyDesk.AnyDesk', 'Bitwarden.Bitwarden', 'Mozilla.Thunderbird'], linux: ['flatpak:com.rustdesk.RustDesk'] },
   { id: 'privacy', n: t('Privacy first'), d: t('A private browser, passwords, VPN and encryption.'), ic: 'lock', c: '#5FD3C6',
-    apps: ['Brave.Brave', 'Bitwarden.Bitwarden', 'Proton.ProtonVPN', 'OpenWhisperSystems.Signal', 'IDRIX.VeraCrypt', 'Cryptomator.Cryptomator', 'OO-Software.ShutUp10', 'Safing.Portmaster'] },
+    apps: ['Brave.Brave', 'Bitwarden.Bitwarden', 'Proton.ProtonVPN', 'OpenWhisperSystems.Signal', 'IDRIX.VeraCrypt', 'Cryptomator.Cryptomator', 'OO-Software.ShutUp10', 'Safing.Portmaster'],
+    mac: ['KeePassXCTeam.KeePassXC'], linux: ['KeePassXCTeam.KeePassXC', 'flatpak:com.github.tchx84.Flatseal'] },
 ];
 
 /* ---------------- sample data (only outside the app) ---------------- */
@@ -271,10 +406,15 @@ function restoreSel() {
   if (S.restored) return; S.restored = true;
   const saved = state.settings.hangarSel;
   const list = Array.isArray(saved) ? saved : REAL ? [] : MOCK_SEL.map(id => ({ id }));
-  list.forEach(x => { if (!x || !ID_RE.test(x.id || '')) return; S.sel.set(x.id, BY[x.id] || { id: x.id, name: x.name || x.id, pub: x.pub || '', source: x.source || (STORE_RE.test(x.id) ? 'msstore' : 'winget') }); });
+  list.forEach(x => { if (!x || !okId(x.id)) return; const a = BY[x.id] || { id: x.id, name: x.name || x.id, pub: x.pub || '', source: x.source || (STORE_RE.test(x.id) ? 'msstore' : 'winget') }; if (avail(a)) S.sel.set(x.id, a); });
 }
 const appOf = x => BY[x.id] || { id: x.id, name: x.name || x.id, pub: x.pub || '', source: x.source || (STORE_RE.test(x.id) ? 'msstore' : 'winget') };
-const plain = a => ({ id: a.id, name: a.name, source: a.source || 'winget' });
+const plain = a => POSIX ? { id: a.id, name: a.name, source: srcOf(a), pkg: pkgOf(a) } : { id: a.id, name: a.name, source: a.source || 'winget' };
+/* the line under an app's name: its publisher; on macOS / Linux also when it asks for the password or comes from Flathub's community */
+const subPub = a => { const base = a.pub || (CAT[a.cat] || {}).n || 'winget'; if (!POSIX) return base; const p = pkgOf(a);
+  return PW.has(p) ? `${base} · ${t('Asks for your password')}` : COMMUNITY.has(p) ? `${base} · ${t('Community package')}` : base; };
+/* the source is missing (winget; Homebrew or Flathub not set up) */
+const NOSRC = () => POSIX ? t("{src} isn't set up on this computer yet.", { src: HOME_SRC }) : t("winget isn't available on this PC.");
 const fold = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const nApps = n => n === 1 ? t('1 app') : t('{n} apps', { n: SH.fmtInt(n) });
 
@@ -283,7 +423,8 @@ const PAL = ['#6FA8FF', '#8EA2FF', '#7FE0B4', '#FFB27A', '#F4C26B', '#A8D672', '
 const colorFor = s => PAL[[...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % PAL.length];
 const initial = s => (String(s).replace(/^[^A-Za-z0-9]+/, '')[0] || '?').toUpperCase();
 /* outside the app (design previews only) the icons load straight from the web; inside, they come cached from the engine */
-const remoteIcon = a => a.icon || (STORE_RE.test(a.id) ? '' : `https://api.winstall.app/icons/next/${encodeURIComponent(a.id)}.webp`);
+const remoteIcon = a => a.icon || (PKG_RE.test(a.id) ? (a.id.startsWith('flatpak:') ? `https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/${encodeURIComponent(a.id.slice(8))}.png` : '')
+  : STORE_RE.test(a.id) ? '' : `https://api.winstall.app/icons/next/${encodeURIComponent(a.id)}.webp`);
 function iconSrc(a) { return S.icons[a.id] || (!REAL && BY[a.id] ? remoteIcon(a) : ''); }
 function letter(a) { return a.cat === 'runtimes' ? `<i class="hg-lt" style="--c:var(--accent2)">${ic('layers')}</i>` : `<i class="hg-lt" style="--c:${colorFor(a.name)}">${esc(initial(a.name))}</i>`; }
 /* The picture is always in the box, at its fixed size, even before there is one to show: a transparent pixel under the
@@ -350,7 +491,7 @@ let pInst = null;
 function applyInstalled(r) {
   if (!r) return;
   S.inst = new Set(r.installed || []); S.instTs = (r.ts || 0) * 1000; S.scanned = true;
-  if (r.winget === false) S.winget = false;
+  if (!POSIX && r.winget === false) S.winget = false;
   refreshInstalledMarks();
 }
 /* how: undefined (opening the module: followed from anywhere once it runs for a moment), 'user' (Check again: at once;
@@ -359,7 +500,7 @@ function scanInstalled(force, how) {
   if (pInst && !force) return pInst;
   S.scanning = true; S.scanErr = null; S.scanTold = false; updScan();
   const act = how === 'quiet' ? null : SH.activity.start(ID, { key: 'scan', label: t("Checking what's installed…"), bg: how !== 'user' });
-  pInst = (REAL ? SH.job(ID, 'scan_installed', [APPS.map(a => [a.id, a.name])]) : wait(900).then(() => ({ installed: MOCK_INSTALLED, ts: Date.now() / 1000 })))
+  pInst = (REAL ? SH.job(ID, 'scan_installed', [APPS.map(a => POSIX ? [a.id, a.name, pkgOf(a)] : [a.id, a.name])]) : wait(900).then(() => ({ installed: MOCK_INSTALLED, ts: Date.now() / 1000 })))
     .then(r => { S.scanning = false; applyInstalled(r); updScan();
       if (act) S.scanTold = act.end({ ok: true, summary: t('{n} apps from the catalog are installed.', { n: APPS.filter(a => S.inst.has(a.id)).length }) }); return r; })
     .catch(e => { S.scanning = false; S.scanErr = e.message; updScan(); if (act) S.scanTold = act.end(e.cancelled ? { cancelled: true } : { ok: false, error: e.message }); });
@@ -370,7 +511,7 @@ async function boot() {
   if (booted) return; booted = true;
   if (!REAL) { scanInstalled(); return; }
   let c = null; try { c = await SH.engine(ID, 'cached'); } catch { c = null; }
-  if (c && c.status) { S.winget = c.status.winget !== false; S.dry = !!c.status.dry; }
+  if (c && c.status) { S.pkg = c.status.pkg || null; S.winget = POSIX ? !!(S.pkg && S.pkg.found) : c.status.winget !== false; S.dry = !!c.status.dry; }
   if (c && c.installed) applyInstalled(c.installed);
   if (!S.winget) { updScan(); rerenderCatalog(); return; }
   if (!c || !c.installed || Date.now() - S.instTs > 10 * 60e3) scanInstalled(); else updScan();
@@ -416,7 +557,7 @@ function renderCatalog(el) {
   el.innerHTML = `<div class="hg-cat">
     <div class="pan hg-main" data-asm>
       <div class="hg-tools">
-        <label class="field hg-search">${ic('search')}<input placeholder="${esc(t('Search apps, or anything on winget'))}" spellcheck="false"><button class="hg-x" data-qx aria-label="${esc(t('Clear the search'))}" hidden>${ic('x')}</button></label>
+        <label class="field hg-search">${ic('search')}<input placeholder="${esc(POSIX ? t('Search apps, or anything on {src}', { src: HOME_SRC }) : t('Search apps, or anything on winget'))}" spellcheck="false"><button class="hg-x" data-qx aria-label="${esc(t('Clear the search'))}" hidden>${ic('x')}</button></label>
         <div class="seg hg-filt"><span class="ind"></span><button data-f="all" class="on">${t('All')}</button><button data-f="new">${t('Not installed')}</button><button data-f="sel">${t('Selected')}</button></div>
         <span class="sp"></span><span class="hg-scan faint"><span class="hg-spin"></span><span></span></span>
       </div>
@@ -444,7 +585,38 @@ function renderCatalog(el) {
 function clearQuery(el) { const inp = $('.hg-search input', el); inp.value = ''; S.q = ''; $('[data-qx]', el).hidden = true; if (S.ws.job) S.ws.job.cancel(); S.ws = { q: '', items: null, busy: false, err: null, job: null, more: 0 }; renderList(true); inp.focus(); }
 function noWinget(el) {
   const box = $('.hg-nowg', el); if (!box) return;
+  if (POSIX) { box.innerHTML = setupHTML(); return; }
   box.innerHTML = S.winget ? '' : `<div class="hg-warn">${ic('alert')}<span>${t("winget isn't available on this PC, so App Hangar can't install apps. Install or update App Installer from the Microsoft Store, then come back.")}</span><button class="btn sm sec" data-url="https://apps.microsoft.com/detail/9nblggh4nns1">${ic('external')}${t('Open the Store')}</button></div>`;
+}
+/* macOS / Linux: the source isn't there (Homebrew, Flatpak) or not set up (Flathub): what StellarHub can do about it */
+function setupHTML() {
+  const p = S.pkg; if (!p || !p.setup || S.dry) return '';
+  if (p.setup === 'brew') return `<div class="hg-warn">${ic('alert')}<span>${t("Homebrew isn't installed, so App Hangar can't install apps on this Mac. StellarHub can open Terminal with Homebrew's official install command for you to paste.")}</span>
+    ${S.brewAsked ? `<button class="btn sm ghost" data-recheck>${ic('refresh')}${t('Check again')}</button>` : ''}<button class="btn sm sec" data-setup="brew"${S.setting ? ' disabled' : ''}>${ic('external')}${t('Open Terminal')}</button></div>`;
+  const flat = p.setup === 'flatpak';
+  return `<div class="hg-warn">${ic('alert')}<span>${flat ? t("Flatpak isn't installed, so App Hangar can't install apps from Flathub. StellarHub can install it for you; your password will be asked.") : t("Flathub isn't set up yet. Add it to search and install apps; no password is needed.")}</span>
+    <button class="btn sm sec" data-setup="${flat ? 'flatpak' : 'flathub'}"${S.setting ? ' disabled' : ''}>${ic(flat ? 'download' : 'plus')}${flat ? t('Install Flatpak') : t('Add Flathub')}</button></div>`;
+}
+async function runSetup(what) {
+  if (S.setting) return;
+  if (!REAL) { S.pkg = { ...(S.pkg || {}), found: true, setup: null }; S.winget = true; rerenderCatalog(); updSide(); updHeader(); return; }
+  S.setting = true; rerenderCatalog();
+  const act = SH.activity.start(ID, { key: 'setup', label: t('Setting it up…') });
+  let r; try { r = await SH.job(ID, 'setup', [what]); } catch (e) { r = { state: e.cancelled ? 'cancel' : 'fail', msg: e.message }; }
+  S.setting = false;
+  if (r && r.status && r.status.pkg) { S.pkg = r.status.pkg; S.winget = !!S.pkg.found; }
+  const ok = !!r && r.state === 'done';
+  act.end(ok ? { ok: true } : r && r.state === 'cancel' ? { cancelled: true } : { ok: false, error: (r && r.msg) || t('Failed') });
+  if (ok && what === 'brew') { S.brewAsked = true; SH.toast(t("Homebrew's install command is copied. Paste it in Terminal (⌘V), press Return and follow its steps, then come back.")); }
+  else if (ok) SH.toast(what === 'flatpak' ? t('Flatpak is ready. Apps may appear in your menu after you sign out and back in.') : t('Flathub is ready.'));
+  rerenderCatalog(); updSide(); updHeader();
+  if (ok && what !== 'brew') { scanInstalled(true, 'quiet'); loadIcons(APPS); }
+}
+async function recheckSource() {
+  let st = null; try { st = await SH.engine(ID, 'status'); } catch { st = null; }
+  if (st && st.pkg) { S.pkg = st.pkg; S.winget = !!st.pkg.found; }
+  rerenderCatalog(); updSide(); updHeader();
+  if (S.winget) { scanInstalled(true); loadIcons(APPS); } else SH.toast(NOSRC());
 }
 function railHTML() {
   const cnt = c => APPS.filter(a => a.cat === c).length;
@@ -455,7 +627,8 @@ function skelList() {
   return [0, 1].map(k => `<section class="hg-sec"><div class="hg-sh"><span class="sk" style="width:30px;height:30px;border-radius:9px"></span><span class="sk" style="width:${130 + k * 40}px;height:12px"></span></div>
     <div class="hg-grid">${Array.from({ length: 9 }, (_, i) => `<div class="hg-app sk-app"><span class="sk" style="width:36px;height:36px;border-radius:var(--r-s);--dl:${i * .05}s"></span><span class="hg-at"><span class="sk" style="height:11px;width:${50 + (i * 17) % 35}%;--dl:${i * .05}s"></span><span class="sk" style="height:9px;width:${65 + (i * 13) % 25}%;margin-top:8px;--dl:${i * .05}s"></span></span></div>`).join('')}</div></section>`).join('');
 }
-function matchQ(a, q) { const f = fold(q); return fold(`${a.name} ${a.pub} ${a.id} ${a.desc}`).includes(f); }
+/* (macOS / Linux: the package's name, not its kind: "flat" doesn't find every app whose id starts with flatpak:) */
+function matchQ(a, q) { const f = fold(q); return fold(`${a.name} ${a.pub} ${POSIX ? pkgOf(a).replace(/^[a-z]+:/, '') : a.id} ${a.desc}`).includes(f); }
 function visible(cat) {
   let list = APPS.filter(a => a.cat === cat);
   if (S.filter === 'new') list = list.filter(a => !S.inst.has(a.id));
@@ -466,7 +639,7 @@ function visible(cat) {
 function subLine(a) { return S.inst.has(a.id) ? `<i class="hg-ok">${ic('check')}${t('Installed')}</i>` : esc(a.desc); }
 function tileHTML(a) {
   const on = S.sel.has(a.id), inst = S.inst.has(a.id);
-  return `<button class="hg-app${on ? ' on' : ''}${inst ? ' is-inst' : ''}" data-app="${esc(a.id)}" aria-pressed="${on}" title="${esc(`${a.name} (${a.pub})\n${a.desc}`)}">
+  return `<button class="hg-app${on ? ' on' : ''}${inst ? ' is-inst' : ''}" data-app="${esc(a.id)}" aria-pressed="${on}" title="${esc(`${a.name} (${subPub(a)})\n${a.desc}`)}">
     ${icon(a)}<span class="hg-at"><b>${esc(a.name)}</b><span>${subLine(a)}</span></span><span class="check${on ? ' on' : ''}">${ic('check')}</span></button>`;
 }
 function secHTML(c, list) {
@@ -483,7 +656,7 @@ function renderList(animate) {
      position (animate false) is built whole. */
   const job = ++listJob, head = animate ? parts.slice(0, 3) : parts, rest = animate ? parts.slice(3) : [];
   let html = head.map(([c, l]) => secHTML(c, l)).join('');
-  if (!parts.length) html = SH.emptyState({ cls: 'hg-empty', art: S.q ? 'none' : S.filter === 'new' ? 'ok' : 'first', title: S.q ? t('Nothing in the catalog matches “{q}”', { q: esc(S.q) }) : S.filter === 'sel' ? t('Nothing selected yet') : S.filter === 'new' ? t('You already have all of these') : t('No apps here'), text: S.q ? t('Look below for results from winget.') : S.filter === 'sel' ? t('Tick the apps you want, or start from a kit.') : '' });
+  if (!parts.length) html = SH.emptyState({ cls: 'hg-empty', art: S.q ? 'none' : S.filter === 'new' ? 'ok' : 'first', title: S.q ? t('Nothing in the catalog matches “{q}”', { q: esc(S.q) }) : S.filter === 'sel' ? t('Nothing selected yet') : S.filter === 'new' ? t('You already have all of these') : t('No apps here'), text: S.q ? (POSIX ? t('Look below for results from {src}.', { src: HOME_SRC }) : t('Look below for results from winget.')) : S.filter === 'sel' ? t('Tick the apps you want, or start from a kit.') : '' });
   if (S.q.length >= 2 && !rest.length) html += wingetSecHTML();
   box.innerHTML = html;
   updSecCounts();
@@ -520,6 +693,8 @@ function catalogClick(e, el) {
   const f = e.target.closest('.hg-filt button[data-f]'); if (f && !f.classList.contains('on')) { $$('.hg-filt button', el).forEach(x => x.classList.toggle('on', x === f)); SH.placeSeg($('.hg-filt', el)); S.filter = f.dataset.f; renderList(true); return; }
   if (e.target.closest('[data-qx]')) { clearQuery(el); return; }
   if (e.target.closest('[data-wsgo]')) { wingetSearch(S.q, true); return; }
+  const su = e.target.closest('[data-setup]'); if (su) { runSetup(su.dataset.setup); return; }
+  if (e.target.closest('[data-recheck]')) { recheckSource(); return; }
   if (sideClick(e)) return;
   const url = e.target.closest('[data-url]'); if (url) { SH.call('open_url', url.dataset.url); }
 }
@@ -537,7 +712,7 @@ async function wingetSearch(q, force) {
     if (S.ws.q !== q) return;
     const ql = fold(q);
     const rank = x => { const n = fold(x.name); return n === ql ? 0 : n.startsWith(ql) ? 1 : n.includes(ql) ? 2 : fold(x.id).includes(ql) ? 3 : 4; };
-    const items = ((r && r.items) || []).filter(x => !BY[x.id] && ID_RE.test(x.id)).map(x => ({ ...x, pub: x.source === 'msstore' ? 'Microsoft Store' : 'winget' }))
+    const items = ((r && r.items) || []).filter(x => !BY[x.id] && okId(x.id) && !PKG_IDS.has(x.id)).map(x => ({ ...x, pub: POSIX ? srcLabel(x.source) : x.source === 'msstore' ? 'Microsoft Store' : 'winget' }))
       .map((x, i) => [x, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([x]) => x);
     items.forEach(x => { if (x.installed) S.inst.add(x.id); });
     const shown = S.ws.items ? new Set(S.ws.items.map(x => x.id)) : null;
@@ -552,15 +727,15 @@ async function wingetSearch(q, force) {
   })();
   S.ws.job = p.cancel ? p : null;
   /* a slow winget search is followed from anywhere once it runs for a moment; a newer one cancels it silently */
-  SH.activity.follow(ID, p, { key: 'search:' + q, label: t('Searching winget…'), summary: r => { const n = ((r && r.items) || []).length; return n === 1 ? t('1 result') : t('{n} results', { n }); } }).catch(() => {});
+  SH.activity.follow(ID, p, { key: 'search:' + q, label: POSIX ? t('Searching {src}…', { src: HOME_SRC }) : t('Searching winget…'), summary: r => { const n = ((r && r.items) || []).length; return n === 1 ? t('1 result') : t('{n} results', { n }); } }).catch(() => {});
   let r; try { r = await p; } catch (e) { if (S.ws.q !== q) return; if (e.cancelled) return; S.ws.busy = S.ws.part = false; if (!S.ws.items) S.ws.err = e.message; updWs(); return; }
   show(r, false);
 }
 function wingetSecHTML() {
-  return `<section class="hg-sec hg-ws"><div class="hg-sh"><span class="hg-si">${ic('package')}</span><b>${t('More on winget')}</b><span class="faint hg-wst"></span><span class="sp"></span></div><div class="hg-wbox">${wsBody()}</div></section>`;
+  return `<section class="hg-sec hg-ws"><div class="hg-sh"><span class="hg-si">${ic('package')}</span><b>${POSIX ? t('More on {src}', { src: HOME_SRC }) : t('More on winget')}</b><span class="faint hg-wst"></span><span class="sp"></span></div><div class="hg-wbox">${wsBody()}</div></section>`;
 }
 /* the results from winget, in the order of relevance or by the column the user sorted (SH.sortable, 3.1) */
-const srcName = x => x.source === 'msstore' ? 'Microsoft Store' : 'winget';
+const srcName = x => POSIX ? srcLabel(x.source) : x.source === 'msstore' ? 'Microsoft Store' : 'winget';
 let srtWs = null;
 function wsRows() {
   const items = srtWs ? srtWs.sort(S.ws.items || []) : S.ws.items || [];
@@ -570,11 +745,11 @@ function wsRows() {
 }
 function wsBody() {
   const w = S.ws;
-  if (!S.winget) return `<div class="faint hg-wnote">${t("winget isn't available on this PC.")}</div>`;
-  if (w.q !== S.q || (!w.items && !w.busy && !w.err)) return `<div class="hg-wnote"><button class="btn sm sec" data-wsgo>${ic('search')}${t('Search winget for “{q}”', { q: esc(S.q) })}</button></div>`;
+  if (!S.winget) return `<div class="faint hg-wnote">${NOSRC()}</div>`;
+  if (w.q !== S.q || (!w.items && !w.busy && !w.err)) return `<div class="hg-wnote"><button class="btn sm sec" data-wsgo>${ic('search')}${POSIX ? t('Search {src} for “{q}”', { src: HOME_SRC, q: esc(S.q) }) : t('Search winget for “{q}”', { q: esc(S.q) })}</button></div>`;
   if (w.busy) return `<div class="hg-wl">${[0, 1, 2].map(i => `<div class="hg-wrow sk-app"><span class="sk" style="width:32px;height:32px;border-radius:9px;--dl:${i * .08}s"></span><span class="hg-wt"><span class="sk" style="height:11px;width:${36 + i * 9}%;--dl:${i * .08}s"></span><span class="sk" style="height:9px;width:${24 + i * 7}%;margin-top:7px;--dl:${i * .08}s"></span></span></div>`).join('')}</div>`;
-  if (w.err) return `<div class="hg-warn">${ic('alert')}<span>${t("Couldn't search winget: {error}", { error: esc(w.err) })}</span><button class="btn sm sec" data-wsgo>${ic('refresh')}${t('Retry')}</button></div>`;
-  if (!w.items.length) return `<div class="faint hg-wnote">${t('Nothing on winget matches that either.')}</div>`;
+  if (w.err) return `<div class="hg-warn">${ic('alert')}<span>${POSIX ? t("Couldn't search {src}: {error}", { src: HOME_SRC, error: esc(w.err) }) : t("Couldn't search winget: {error}", { error: esc(w.err) })}</span><button class="btn sm sec" data-wsgo>${ic('refresh')}${t('Retry')}</button></div>`;
+  if (!w.items.length) return `<div class="faint hg-wnote">${POSIX ? t('Nothing on {src} matches that either.', { src: HOME_SRC }) : t('Nothing on winget matches that either.')}</div>`;
   const h = srtWs ? `<div class="tbl-head hg-wth"><span></span>${srtWs.th('name', t('Name'))}<span></span>${srtWs.th('ver', t('Version'))}${srtWs.th('src', t('Source'))}<span></span></div>` : '';
   return `${h}<div class="hg-wl">${wsRows()}</div>
     ${w.more ? `<div class="faint hg-wnote">${t('{n} more results: type a more specific name.', { n: w.more })}</div>` : ''}`;
@@ -586,7 +761,7 @@ function updWs(animate, shown) {
   const fid = box.contains(document.activeElement) && document.activeElement.dataset ? document.activeElement.dataset.w : null;
   box.innerHTML = wsBody();
   if (fid) { const f = [...box.querySelectorAll('.hg-wrow[data-w]')].find(x => x.dataset.w === fid); if (f) f.focus({ preventScroll: true }); }
-  const st = $(`#v-${ID} .hg-wst`); if (st) st.innerHTML = S.ws.busy || S.ws.part ? `<span class="hg-spin"></span>${t('Searching winget…')}` : S.ws.items && S.ws.q === S.q ? (S.ws.items.length === 1 ? t('1 result') : t('{n} results', { n: S.ws.items.length })) : '';
+  const st = $(`#v-${ID} .hg-wst`); if (st) st.innerHTML = S.ws.busy || S.ws.part ? `<span class="hg-spin"></span>${POSIX ? t('Searching {src}…', { src: HOME_SRC }) : t('Searching winget…')}` : S.ws.items && S.ws.q === S.q ? (S.ws.items.length === 1 ? t('1 result') : t('{n} results', { n: S.ws.items.length })) : '';
   if (animate) $$('.hg-wrow', box).filter(r => !shown || !shown.has(r.dataset.w)).slice(0, 16).forEach((r, i) => anim(r, [{ opacity: 0, transform: 'translate3d(0,8px,0)' }, { opacity: 1, transform: 'none' }], { d: 360, delay: i * 26, e: EASE.spring }));
 }
 
@@ -596,7 +771,7 @@ function sideHTML() {
     <div class="hg-count"><div class="big"><span class="hg-n">0</span><small class="hg-nl"></small></div><span class="muted hg-nsub"></span></div>
     <div class="hg-sscroll"><div class="hg-slist"></div></div>
     <div class="hg-opts">
-      <div class="hg-opt"><span>${t('Install for')}</span><div class="seg hg-scope"><span class="ind"></span><button data-s="">${t('Default')}</button><button data-s="user">${t('Just me')}</button><button data-s="machine">${t('Everyone')}</button></div></div>
+      ${SH.has('hangar.scope') ? `<div class="hg-opt"><span>${t('Install for')}</span><div class="seg hg-scope"><span class="ind"></span><button data-s="">${t('Default')}</button><button data-s="user">${t('Just me')}</button><button data-s="machine">${t('Everyone')}</button></div></div>` : ''}
       <div class="hg-opt2"><div><b>${t('Skip what is already installed')}</b><span>${t("Those apps aren't touched or updated.")}</span></div><button class="toggle${opts().skip ? ' on' : ''}" data-skip aria-label="${esc(t('Skip what is already installed'))}"><i></i></button></div>
     </div>
     <button class="btn pri lg hg-go" data-go>${ic('hg-rocket')}<span>${t('Install')}</span></button>
@@ -608,7 +783,7 @@ function placeScope(el, snap) {
 }
 function sideRowHTML(a) {
   const inst = S.inst.has(a.id);
-  return `<div class="hg-srow${inst ? ' is-inst' : ''}" data-srow="${esc(a.id)}">${icon(a, 'sm')}<span class="hg-st"><b>${esc(a.name)}</b><span>${inst ? (opts().skip ? t('Installed, will be skipped') : t('Installed, will be updated')) : esc(a.pub || (CAT[a.cat] || {}).n || 'winget')}</span></span>
+  return `<div class="hg-srow${inst ? ' is-inst' : ''}" data-srow="${esc(a.id)}">${icon(a, 'sm')}<span class="hg-st"><b>${esc(a.name)}</b><span>${inst ? (opts().skip ? t('Installed, will be skipped') : t('Installed, will be updated')) : esc(subPub(a))}</span></span>
     <button class="iconbtn hg-rm" data-unsel="${esc(a.id)}" aria-label="${esc(t('Remove {name}', { name: a.name }))}">${ic('x')}</button></div>`;
 }
 function fillSideList(animate) {
@@ -636,11 +811,11 @@ function updSide() {
   const n = S.sel.size, go = toInstall().length, skip = n - go;
   const cnt = $('.hg-n', el); if (+(cnt.dataset.v || 0) !== n) SH.countUp(cnt, n, 420);
   $('.hg-nl', el).textContent = n === 1 ? t('app selected') : t('apps selected');
-  $('.hg-nsub', el).textContent = !n ? t('Pick apps on the left, or start from a kit.') : skip ? (skip === 1 ? t('1 is already installed and will be skipped.') : t('{n} are already installed and will be skipped.', { n: skip })) : t('They install silently, one after another.');
-  const b = $('[data-go]', el); b.disabled = !go || !(S.winget || S.dry); b.title = S.winget || S.dry ? '' : t("winget isn't available on this PC."); $('span', b).textContent = go ? (go === 1 ? t('Install 1 app') : t('Install {n} apps', { n: go })) : t('Install');
+  $('.hg-nsub', el).textContent = !n ? t('Pick apps on the left, or start from a kit.') : skip ? (skip === 1 ? t('1 is already installed and will be skipped.') : t('{n} are already installed and will be skipped.', { n: skip })) : POSIX ? (HOST === 'macos' ? t('They install one after another with Homebrew.') : t('They install one after another from Flathub.')) : t('They install silently, one after another.');
+  const b = $('[data-go]', el); b.disabled = !go || !(S.winget || S.dry); b.title = S.winget || S.dry ? '' : NOSRC(); $('span', b).textContent = go ? (go === 1 ? t('Install 1 app') : t('Install {n} apps', { n: go })) : t('Install');
   $('[data-clear]', el).disabled = !n; $('[data-savekit]', el).disabled = !n;
   $$('.hg-srow', el).forEach(r => { const inst = S.inst.has(r.dataset.srow); r.classList.toggle('is-inst', inst); const a = S.sel.get(r.dataset.srow); const s = $('.hg-st>span', r);
-    if (a && s) { const txt = inst ? (opts().skip ? t('Installed, will be skipped') : t('Installed, will be updated')) : (a.pub || (CAT[a.cat] || {}).n || 'winget'); if (s.textContent !== txt) s.textContent = txt; } });
+    if (a && s) { const txt = inst ? (opts().skip ? t('Installed, will be skipped') : t('Installed, will be updated')) : subPub(a); if (s.textContent !== txt) s.textContent = txt; } });
 }
 function sideClick(e) {
   const rm = e.target.closest('[data-unsel]'); if (rm) { const a = S.sel.get(rm.dataset.unsel); if (a) toggleSel(a, false); return true; }
@@ -678,16 +853,16 @@ function startInstall(list) {
   const sel = list || [...S.sel.values()];
   const go = sel.filter(a => !(o.skip && S.inst.has(a.id))), skipped = sel.length - go.length;
   if (!go.length) { SH.toast(sel.length ? t('Everything you picked is already installed.') : t('Pick at least one app.')); return; }
-  if (!S.winget && !S.dry) { SH.toast(t("winget isn't available on this PC."), { kind: 'error' }); return; }
+  if (!S.winget && !S.dry) { SH.toast(NOSRC(), { kind: 'error' }); return; }
   const scopeTxt = o.scope === 'machine' ? t('For everyone on this PC.') : o.scope === 'user' ? t('Only for your account.') : t('Each app installs the way it prefers.');
   dialog(`<h3>${go.length === 1 ? t('Install 1 app?') : t('Install {n} apps?', { n: go.length })}</h3>
-    <p class="muted">${t('They install silently, one after another, with winget. Some installers close the app they replace, and Windows may ask for permission on some of them.')} ${esc(scopeTxt)}${skipped ? ' ' + (skipped === 1 ? t('1 is already installed and will be skipped.') : t('{n} are already installed and will be skipped.', { n: skipped })) : ''}${S.dry ? ' ' + t('Dry run: nothing will really be installed.') : ''}</p>
+    <p class="muted">${POSIX ? (HOST === 'macos' ? t('They install one after another with Homebrew. Apps whose installer asks for your password open in Terminal instead.') : t('They install one after another from Flathub, for your account only. Tools from your distribution ask for your password.')) : `${t('They install silently, one after another, with winget. Some installers close the app they replace, and Windows may ask for permission on some of them.')} ${esc(scopeTxt)}`}${skipped ? ' ' + (skipped === 1 ? t('1 is already installed and will be skipped.') : t('{n} are already installed and will be skipped.', { n: skipped })) : ''}${S.dry ? ' ' + t('Dry run: nothing will really be installed.') : ''}</p>
     <div class="hg-clist">${go.slice(0, 12).map(a => `<div>${icon(a, 'xs')}<span>${esc(a.name)}</span></div>`).join('')}${go.length > 12 ? `<div class="faint hg-cmore">${t('and {n} more', { n: go.length - 12 })}</div>` : ''}</div>
     <div class="hg-dbtns"><button class="btn ghost" data-no>${t('Not now')}</button><button class="btn pri" data-yes>${ic('hg-rocket')}${go.length === 1 ? t('Install 1 app') : t('Install {n} apps', { n: go.length })}</button></div>`,
   async (e, close) => { if (!e.target.closest('[data-yes]')) return; close();
     /* asked before the queue starts (reopening as administrator would cut it off): Not now installs them anyway, with
        Windows asking for each one */
-    if (o.scope === 'machine' && !state.admin && !await SH.adminFirst(t('to install for everyone without a Windows prompt for each app.'))) return;
+    if (!POSIX && o.scope === 'machine' && !state.admin && !await SH.adminFirst(t('to install for everyone without a Windows prompt for each app.'))) return;
     const added = enqueue(sel, o);
     if (!list) setMany(sel, false);
     if (ctxRef) ctxRef.setTab('queue');
@@ -733,7 +908,7 @@ async function runQueueReal() {
     cur.job = job;
     try {
       const res = await job; const s = (res && res.items && res.items[0]) || { st: 'fail', msg: t('No answer from the engine') };
-      cur.st = s.st === 'queued' ? 'fail' : s.st; cur.msg = s.msg; cur.info = s.info || null; if (s.mb) cur.mb = s.mb; if (res && res.reboot) Q.reboot = true;
+      cur.st = s.st === 'queued' ? 'fail' : s.st; cur.msg = s.msg; cur.info = s.info || null; cur.terminal = !!s.terminal; if (s.mb) cur.mb = s.mb; if (res && res.reboot) Q.reboot = true;
     } catch (e) { cur.st = e.cancelled ? 'cancel' : 'fail'; cur.msg = e.cancelled ? null : e.message; cur.info = null; }
     /* a cancelled or failed job too: its "no news" timer would tick forever and a retry would start with the old note */
     cur.note = null; cur.wait = false; clearInterval(cur.noteTimer);
@@ -795,7 +970,7 @@ function counts() {
 function publishQ() { const c = counts(); if (ctxRef) ctxRef.setBadge('queue', c.queued + c.run); }
 function retryFailed() {
   const f = Q.list.filter(q => q.st === 'fail' || q.st === 'cancel'); if (!f.length) return;
-  f.forEach(q => { q.st = 'queued'; q.p = 0; q.ph = 0; q.msg = null; q.info = null; q.det = false; q.interactive = false; q.cancelAfter = false; q.told = false; q.sp.set(0); updQRow(q); });
+  f.forEach(q => { q.st = 'queued'; q.p = 0; q.ph = 0; q.msg = null; q.info = null; q.terminal = false; q.det = false; q.interactive = false; q.cancelAfter = false; q.told = false; q.sp.set(0); updQRow(q); });
   if (ctxRef) ctxRef.setTab('queue');
   finishedSummary(); startQueue(); publishQ();
 }
@@ -817,6 +992,8 @@ function qStateText(q) {
    behind Details */
 function failHTML(q) {
   const i = Q.list.indexOf(q), f = q.info;
+  /* macOS: the installer asks for the password, which StellarHub never handles: Terminal, with the command copied */
+  if (q.terminal) return `<span class="hg-qmsg">${esc(q.msg || t('Error'))}</span><span class="hg-qfx"><button class="btn sm sec" data-qterm="${i}">${ic('external')}${t('Open in Terminal')}</button></span>`;
   if (!f) return `<span class="hg-qmsg">${esc(q.msg || t('Error'))}</span>`;
   let h = `<span class="hg-qmsg" title="${esc(f.text || q.msg || '')}">${esc(f.msg || q.msg || t('Error'))}</span>${f.hint ? `<span class="hg-qhint">${esc(f.hint)}</span>` : ''}`;
   const held = (f.held || []).join(', '), acts = [];
@@ -833,7 +1010,7 @@ function failHTML(q) {
 /* only a failed or cancelled row ("Close and retry" answered after the row was already retried must not queue it again) */
 function retryOne(q, interactive) {
   if (q.st !== 'fail' && q.st !== 'cancel') return;
-  q.st = 'queued'; q.p = 0; q.ph = 0; q.msg = null; q.info = null; q.det = false; q.interactive = !!interactive; q.cancelAfter = false; q.told = false; q.sp.set(0); updQRow(q); finishedSummary(); startQueue(); publishQ();
+  q.st = 'queued'; q.p = 0; q.ph = 0; q.msg = null; q.info = null; q.terminal = false; q.det = false; q.interactive = !!interactive; q.cancelAfter = false; q.told = false; q.sp.set(0); updQRow(q); finishedSummary(); startQueue(); publishQ();
 }
 /* "Close X and retry": only what the installer's log named; the engine checks that again and never closes Windows' or
    security processes */
@@ -851,6 +1028,13 @@ function closeAndRetry(q) {
     if (r && r.denied && r.denied.length) { const n = r.denied.join(', '); SH.toast(state.admin ? t('Windows did not allow closing {name}.', { name: n }) : t('Windows did not allow closing {name}: try administrator mode.', { name: n }), { kind: 'error' }); return; }
     retryOne(q);
   });
+}
+async function openTerminal(q) {
+  const copied = t('The command is copied. Paste it in Terminal (⌘V) and press Return.');
+  if (!REAL) { SH.toast(copied, { group: 'hg-q' }); return; }
+  let r = null; try { r = await SH.engine(ID, 'open_terminal', pkgOf(q.a)); } catch { r = null; }
+  if (r && r.ok) SH.toast(r.copied ? copied : t('Run this in Terminal: {cmd}', { cmd: r.cmd }), { group: 'hg-q' });
+  else SH.toast(t("Couldn't open Terminal."), { kind: 'error' });
 }
 async function openLog(q, folder) {
   const f = q.info; if (!f || !f.log) return;
@@ -934,9 +1118,9 @@ function finishedSummary(animate) {
     html = `<h4>${c.fail ? t('Finished, with some errors') : t('Lift-off complete')}</h4><p class="muted">${parts.join(' ')}${Q.reboot ? ' ' + t('Restart the PC to finish some of them.') : ''}</p>
       <div class="hg-sbtns">${Q.reboot && SH.power ? `<button class="btn sm sec" data-qreboot>${ic('power')}${t('Restart…')}</button>` : ''}${c.fail + c.cancel ? `<button class="btn sm pri" data-qretry>${ic('refresh')}${t('Retry failed')}</button>` : ''}<button class="btn sm sec" data-qkit>${ic('plus')}${t('Save as a kit')}</button></div>`;
   } else {
-    html = `<h4>${t('How it works')}</h4><p class="muted">${t('Each app downloads from its publisher through winget and installs silently, one at a time. You can keep using StellarHub meanwhile.')}</p>
-      <p class="hg-scopet">${ic('user')}${o.scope === 'machine' ? t('Installing for everyone on this PC.') : o.scope === 'user' ? t('Installing only for your account.') : t('Each app installs the way it prefers.')}</p>
-      ${o.scope === 'machine' && !state.admin ? `<p class="hg-warnp">${ic('shield')}${t('Windows may ask for permission on each app. Turn on administrator mode to avoid it.')}</p>` : ''}${S.dry ? `<p class="hg-warnp">${ic('info')}${t('Dry run: nothing will really be installed.')}</p>` : ''}`;
+    html = `<h4>${t('How it works')}</h4><p class="muted">${POSIX ? (HOST === 'macos' ? t('Each app downloads through Homebrew and installs one at a time. You can keep using StellarHub meanwhile.') : t('Each app downloads from Flathub and installs one at a time, for your account only. You can keep using StellarHub meanwhile.')) : t('Each app downloads from its publisher through winget and installs silently, one at a time. You can keep using StellarHub meanwhile.')}</p>
+      <p class="hg-scopet"${POSIX ? ' hidden' : ''}>${ic('user')}${o.scope === 'machine' ? t('Installing for everyone on this PC.') : o.scope === 'user' ? t('Installing only for your account.') : t('Each app installs the way it prefers.')}</p>
+      ${!POSIX && o.scope === 'machine' && !state.admin ? `<p class="hg-warnp">${ic('shield')}${t('Windows may ask for permission on each app. Turn on administrator mode to avoid it.')}</p>` : ''}${S.dry ? `<p class="hg-warnp">${ic('info')}${t('Dry run: nothing will really be installed.')}</p>` : ''}`;
   }
   if (box.innerHTML !== html) { box.innerHTML = html; if (animate) anim(box, [{ opacity: 0, transform: 'translate3d(0,10px,0) scale(.98)' }, { opacity: 1, transform: 'none' }], { d: 420, e: EASE.spring }); }
 }
@@ -982,6 +1166,7 @@ function renderQueueTab(el) {
     const qd = e.target.closest('[data-qdet]'); if (qd) { const q = Q.list[+qd.dataset.qdet]; if (q) { q.det = !q.det; updQRow(q); } return; }
     const qc = e.target.closest('[data-qclose]'); if (qc) { const q = Q.list[+qc.dataset.qclose]; if (q) closeAndRetry(q); return; }
     const qo = e.target.closest('[data-qopen]'); if (qo) { const q = Q.list[+qo.dataset.qopen]; if (q && q.st === 'fail') { retryOne(q, true); SH.toast(t('The installer will open: follow its steps.'), { group: 'hg-q' }); } return; }
+    const qt = e.target.closest('[data-qterm]'); if (qt) { const q = Q.list[+qt.dataset.qterm]; if (q) openTerminal(q); return; }
     const ql = e.target.closest('[data-qlog],[data-qdir]'); if (ql) { const q = Q.list[+(ql.dataset.qlog || ql.dataset.qdir)]; if (q) openLog(q, !!ql.dataset.qdir); return; }
     const rm = e.target.closest('[data-qrm]'); if (rm) { const q = Q.list[+rm.dataset.qrm]; if (q && q.st === 'queued') { q.st = 'cancel'; q.msg = null; updQRow(q); publishQ(); if (!Q.list.some(x => QACTIVE.includes(x.st))) queueEnded(); } return; }
     if (e.target.closest('[data-qreboot]')) { SH.power.restartPrompt({ source: 'hangar' }); return; }
@@ -992,7 +1177,9 @@ function renderQueueTab(el) {
 }
 
 /* ---------------- kits ---------------- */
-const kitApps = k => k.apps.map(x => typeof x === 'string' ? BY[x] : appOf(x)).filter(Boolean);
+/* every app of a kit (with this system's extras), and those that exist here; a code or a file keeps them all */
+const kitAll = k => [...k.apps, ...((HOST === 'macos' ? k.mac : HOST === 'linux' ? k.linux : null) || [])].map(x => typeof x === 'string' ? BY[x] : appOf(x)).filter(Boolean);
+const kitApps = k => kitAll(k).filter(avail);
 function kitCard(k, mine) {
   const apps = kitApps(k), inSel = apps.filter(a => S.sel.has(a.id)).length, inst = apps.filter(a => S.inst.has(a.id)).length;
   const full = apps.length && apps.every(a => S.sel.has(a.id) || (opts().skip && S.inst.has(a.id)));
@@ -1020,7 +1207,7 @@ function renderKits(el) {
 }
 function fillKits(el, animate) {
   const pre = $('.hg-pre', el), mine = $('.hg-mine', el); if (!pre) return;
-  pre.innerHTML = KITS.map(k => kitCard(k)).join('');
+  pre.innerHTML = KITS.filter(k => (!k.only || k.only === HOST) && kitApps(k).length >= 3).map(k => kitCard(k)).join('');
   const uk = userKits();
   mine.innerHTML = uk.length ? uk.map(k => kitCard(k, true)).join('') : `<div class="pan hg-kempty">${SH.emptyState({ art: 'first', small: true, title: t('No kits of your own yet'), text: t('Pick apps in the catalog, then save them here. Import a kit file or paste a code someone shared with you.') })}</div>`;
   const sb = $('[data-ksave]', el); if (sb) sb.disabled = !S.sel.size;
@@ -1085,7 +1272,7 @@ const b64u = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').re
 const unb64u = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
 function kitCode(k) {
   const mask = [], extra = [];
-  kitApps(k).forEach(a => { const c = BY[a.id]; if (c) mask[c.n >> 3] = (mask[c.n >> 3] || 0) | (1 << (c.n & 7)); else extra.push([a.id, a.name]); });
+  kitAll(k).forEach(a => { const c = BY[a.id]; if (c) mask[c.n >> 3] = (mask[c.n >> 3] || 0) | (1 << (c.n & 7)); else extra.push([a.id, a.name]); });
   for (let i = 0; i < mask.length; i++) mask[i] = mask[i] || 0;
   const meta = {}; if (k.name) meta.n = k.name; if (extra.length) meta.x = extra;
   return 'HG1.' + b64u(mask) + (Object.keys(meta).length ? '.' + b64u(new TextEncoder().encode(JSON.stringify(meta))) : '');
@@ -1096,7 +1283,7 @@ function parseCode(s) {
     const apps = []; unb64u(m[1]).forEach((b, i) => { for (let j = 0; j < 8; j++) if (b & (1 << j)) { const a = CATALOG[i * 8 + j]; if (a) apps.push(a); } });
     let name = '';
     if (m[2]) { const meta = JSON.parse(new TextDecoder().decode(unb64u(m[2]))); name = String(meta.n || '').slice(0, 60);
-      (Array.isArray(meta.x) ? meta.x : []).forEach(x => { const [id, n] = Array.isArray(x) ? x : [x, x]; if (ID_RE.test(String(id)) && !apps.some(a => a.id === id)) apps.push(appOf({ id, name: String(n || id).slice(0, 80) })); }); }
+      (Array.isArray(meta.x) ? meta.x : []).forEach(x => { const [id, n] = Array.isArray(x) ? x : [x, x]; if (okId(String(id)) && !apps.some(a => a.id === id)) apps.push(appOf({ id, name: String(n || id).slice(0, 80) })); }); }
     return apps.length ? { name, apps } : null;
   } catch { return null; }
 }
@@ -1115,7 +1302,7 @@ function shareDialog(k) {
   return d;
 }
 async function exportKit(k) {
-  const payload = { name: k.name, apps: kitApps(k).map(plain) };
+  const payload = { name: k.name, apps: kitAll(k).map(a => ({ id: a.id, name: a.name, source: a.source || 'winget' })) };
   if (REAL) {
     let r; try { r = await SH.engine(ID, 'export_kit', payload); } catch (e) { SH.toast(t("Couldn't save the file: {error}", { error: e.message }), { kind: 'error' }); return; }
     if (r && r.path) SH.toast(t('Kit saved to {path}', { path: r.path }), { group: 'hg-exp' }); else if (r && r.error) SH.toast(r.error, { kind: 'error' });
@@ -1145,6 +1332,9 @@ function importDialog() {
     catch { const p = $('.hg-ierr', d.el); p.textContent = t("That file isn't an App Hangar kit."); p.hidden = false; } });
 }
 function imported(k) {
+  /* a kit made on another system keeps every app; the ones that don't exist here are said once */
+  const gone = k.apps.filter(a => !avail(a)).length;
+  if (gone) SH.toast(gone === 1 ? t("1 app from this kit isn't available on {os}.", { os: SH.osFamily() }) : t("{n} apps from this kit aren't available on {os}.", { n: gone, os: SH.osFamily() }));
   const saved = saveKit(k.name || t('Imported kit'), k.apps);
   customizeKit({ id: saved.id, n: saved.name, d: t('Imported with {n} apps.', { n: k.apps.length }), apps: saved.apps });
 }

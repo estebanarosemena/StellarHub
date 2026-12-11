@@ -60,6 +60,9 @@ class Catalog(unittest.TestCase):
         with open(os.path.join(UI, "js", "modules", "hangar.js"), encoding="utf-8") as fh:
             cls.js = fh.read()
         cls.ids = re.findall(r"^\s*A\('([^']+)', '", cls.js, re.M)
+        # 4.3.0: apps of macOS / Linux only, named by their package (platform/posix/apps.parse_ref)
+        cls.mac = re.findall(r"^\s*M\('([^']+)', '", cls.js, re.M)
+        cls.lin = re.findall(r"^\s*L\('([^']+)', '", cls.js, re.M)
 
     def test_size_and_ids(self):
         self.assertGreaterEqual(len(self.ids), 120)
@@ -69,9 +72,39 @@ class Catalog(unittest.TestCase):
 
     def test_kits_only_use_catalog_apps(self):
         block = self.js[self.js.index("const KITS"):self.js.index("/* ---------------- sample data")]
-        for apps in re.findall(r"apps: \[([^\]]+)\]", block):
+        every = set(self.ids) | set(self.mac) | set(self.lin)
+        for apps in re.findall(r"(?:apps|mac|linux): \[([^\]]+)\]", block):
             for i in re.findall(r"'([^']+)'", apps):
-                self.assertIn(i, self.ids, f"kit app {i} is not in the catalog")
+                self.assertIn(i, every, f"kit app {i} is not in the catalog")
+
+    def test_macos_and_linux_apps_and_packages(self):
+        """4.3.0: the apps of their own are real Homebrew casks / Flathub ids, after every Windows app (an app's
+        position is its bit in share codes); each catalog app's package there has its source's format."""
+        from stellarhub.platform.posix import apps as pa
+        self.assertGreaterEqual(len(self.mac), 10)
+        self.assertGreaterEqual(len(self.lin), 10)
+        for i in self.mac:
+            self.assertEqual((pa.parse_ref(i) or ("?",))[0], "cask", i)
+        for i in self.lin:
+            self.assertEqual((pa.parse_ref(i) or ("?",))[0], "flatpak", i)
+        last_a = max(m.start() for m in re.finditer(r"^\s*A\('", self.js, re.M))
+        first_ml = min(m.start() for m in re.finditer(r"^\s*[ML]\('", self.js, re.M))
+        self.assertGreater(first_ml, last_a, "macOS / Linux apps go after every Windows app")
+        block = self.js[self.js.index("const PKG = {"):self.js.index("};", self.js.index("const PKG = {"))]
+        pairs = re.findall(r"'([^']+)': \['([^']*)', '([^']*)'\]", block)
+        self.assertGreaterEqual(len(pairs), 90)
+        for wid, mac, lin in pairs:
+            self.assertIn(wid, self.ids, wid)
+            self.assertTrue(mac or lin, wid)
+            if mac:
+                self.assertIn((pa.parse_ref(mac) or ("?",))[0], ("cask", "formula"), mac)
+            if lin:
+                self.assertIn((pa.parse_ref(lin) or ("?",))[0], ("flatpak", "native"), lin)
+        for name in ("PW", "COMMUNITY"):
+            m = re.search(r"const " + name + r" = new Set\(\[([^\]]*)\]\)", self.js)
+            known = {x for _w, a, b in pairs for x in (a, b) if x}
+            for ref in re.findall(r"'([^']+)'", m.group(1)):
+                self.assertIn(ref, known, (name, ref))
 
     def test_every_category_is_known(self):
         cats = set(re.findall(r"^\s*A\('[^']+', '[^']*', '[^']*', '(\w+)'", self.js, re.M))
@@ -303,10 +336,10 @@ class Translations(unittest.TestCase):
     def test_every_language_has_the_catalog_descriptions(self):
         with open(os.path.join(UI, "js", "modules", "hangar.js"), encoding="utf-8") as fh:
             js = fh.read()
-        descs = re.findall(r"""^\s*A\('[^']+', '[^']*', '[^']*', '\w+', t\((?:'([^']*)'|"([^"]*)")\)""", js, re.M)
+        descs = re.findall(r"""^\s*[AML]\('[^']+', '[^']*', '[^']*', '\w+', t\((?:'([^']*)'|"([^"]*)")\)""", js, re.M)
         descs = [a or b for a, b in descs]
         self.assertGreaterEqual(len(descs), 120)
-        for lang in ("es", "pt", "it", "fr", "zh", "ja", "ru", "uk"):
+        for lang in ("es", "pt", "it", "fr", "zh", "ja", "ru", "uk", "vi"):
             with open(os.path.join(UI, "i18n", lang, "hangar.json"), encoding="utf-8") as fh:
                 d = json.load(fh)
             missing = [x for x in descs if x not in d]
