@@ -1,0 +1,6 @@
+{
+  "Deleting for good is not available on this system: nothing was deleted.": "Hệ thống này không hỗ trợ xóa vĩnh viễn: chưa có gì bị xóa.",
+  "It can't go to the Trash (this drive has none), so it was not deleted.": "Không đưa vào Thùng rác được (ổ đĩa này không có Thùng rác) nên chưa xóa.",
+  "It couldn't be moved to the Trash (is it open, or does it need admin permissions?).": "Không chuyển vào Thùng rác được (file đang mở, hay cần quyền quản trị viên?).",
+  "It's not in the Trash, or it can't be put back from here: look for it in the Trash.": "Không thấy trong Thùng rác, hoặc không khôi phục từ đây được: hãy tìm trong Thùng rác."
+}

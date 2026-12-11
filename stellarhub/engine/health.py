@@ -183,7 +183,7 @@ def _slope(pts):
 def _num(v, d=0):
     """A number as the interface language writes it (a decimal comma in es, pt, it, fr, ru and uk)."""
     s = f"{float(v):.{d}f}" if d else str(int(round(float(v))))
-    return s.replace(".", ",") if language() in ("es", "pt", "it", "fr", "ru", "uk") else s
+    return s.replace(".", ",") if language() in ("es", "pt", "it", "fr", "ru", "uk", "vi") else s
 
 
 _PCT_SP = {"es": " ", "fr": " ", "ru": " "}

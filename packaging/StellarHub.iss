@@ -109,6 +109,8 @@ Name: "chinesesimplified"; MessagesFile: "languages\ChineseSimplified.isl"
 Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "ukrainian"; MessagesFile: "compiler:Languages\Ukrainian.isl"
+; unofficial translation from the Inno Setup project (jrsoftware/issrc), unchanged
+Name: "vietnamese"; MessagesFile: "languages\Vietnamese.isl"
 
 [Messages]
 ; no boilerplate about the buttons on the welcome and finish pages
@@ -544,6 +546,7 @@ begin
     6: Result := 'ja';
     7: Result := 'ru';
     8: Result := 'uk';
+    9: Result := 'vi';
   else
     Result := 'en';
   end;
@@ -555,7 +558,7 @@ var
 begin
   Result := -1;
   Code := Lowercase(Copy(Trim(Code), 1, 2));
-  for I := 0 to 8 do
+  for I := 0 to 9 do
     if AppLangAt(I) = Code then
       Result := I;
 end;
@@ -570,6 +573,7 @@ begin
   else if WizardLanguage = 'japanese' then Result := 'ja'
   else if WizardLanguage = 'russian' then Result := 'ru'
   else if WizardLanguage = 'ukrainian' then Result := 'uk'
+  else if WizardLanguage = 'vietnamese' then Result := 'vi'
   else Result := 'en';
 end;
 

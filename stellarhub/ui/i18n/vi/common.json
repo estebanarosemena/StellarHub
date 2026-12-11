@@ -1,0 +1,21 @@
+{
+  "Automatic": "Tự động",
+  "Same as Windows: {lang}": "Theo Windows: {lang}",
+  "English": "Tiếng Anh",
+  "Spanish": "Tiếng Tây Ban Nha",
+  "Portuguese (Brazil)": "Tiếng Bồ Đào Nha (Brazil)",
+  "Italian": "Tiếng Ý",
+  "French": "Tiếng Pháp",
+  "Chinese (Simplified)": "Tiếng Trung (giản thể)",
+  "Japanese": "Tiếng Nhật",
+  "Russian": "Tiếng Nga",
+  "Ukrainian": "Tiếng Ukraina",
+  "Vietnamese": "Tiếng Việt",
+  "Last analysis: {when}": "Phân tích gần nhất: {when}",
+  "Sort ascending": "Sắp xếp tăng dần",
+  "Sort descending": "Sắp xếp giảm dần",
+  "Back to the usual order": "Về thứ tự mặc định",
+  "{os} does not report it": "{os} không cung cấp thông tin này",
+  "macOS does not let apps read the processor temperature without administrator rights.": "macOS không cho ứng dụng đọc nhiệt độ bộ xử lý nếu không có quyền quản trị viên.",
+  "Linux reports no processor temperature on this PC: no hardware sensor driver gives one. Loading the processor’s sensor module (coretemp for Intel, k10temp for AMD) usually makes it appear.": "Linux không báo nhiệt độ bộ xử lý trên máy này: không có driver cảm biến phần cứng nào cung cấp. Nạp module cảm biến của bộ xử lý (coretemp cho Intel, k10temp cho AMD) thường sẽ giúp hiện thông tin này."
+}
