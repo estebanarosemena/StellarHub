@@ -1,0 +1,19 @@
+{
+  "Mode": "Chế độ",
+  "Match Windows": "Theo Windows",
+  "Light": "Sáng",
+  "Dark": "Tối",
+  "Match Windows follows the light or dark setting in Windows, and changes with it.": "Tùy chọn Theo Windows sẽ dùng chế độ sáng/tối của Windows và tự đổi theo.",
+  "In light mode, colors are drawn a little deeper so text stays easy to read.": "Ở chế độ sáng, màu được làm đậm hơn một chút để chữ dễ đọc.",
+  "Constellations": "Chòm sao",
+  "Light mode uses a calm daylight sky. The moving stars come back in dark mode.": "Chế độ sáng dùng bầu trời ban ngày dịu nhẹ. Những ngôi sao chuyển động sẽ trở lại ở chế độ tối.",
+  "Switch to light mode": "Chuyển sang chế độ sáng",
+  "Switch to dark mode": "Chuyển sang chế độ tối",
+  "Match the light or dark setting of Windows": "Dùng theo chế độ sáng/tối của Windows",
+  "Star chart": "Bản đồ sao",
+  "Dawn": "Bình minh",
+  "Zenith": "Thiên đỉnh",
+  "Each theme has a light and a dark version. In light mode they are {a}, {b} and {c}.": "Mỗi giao diện có bản sáng và bản tối. Ở chế độ sáng, chúng là {a}, {b} và {c}.",
+  "Each theme has a light and a dark version. In dark mode they are {a}, {b} and {c}.": "Mỗi giao diện có bản sáng và bản tối. Ở chế độ tối, chúng là {a}, {b} và {c}.",
+  "Star figures and chart lines drawn behind the panels.": "Hình chòm sao và đường kẻ bản đồ sao nằm phía sau các khung nội dung."
+}

@@ -1,0 +1,22 @@
+{
+  "Processor": "Bộ xử lý",
+  "Graphics": "Đồ họa",
+  "Memory": "Bộ nhớ",
+  "Video memory": "Bộ nhớ đồ họa",
+  "Drive C:": "Ổ C:",
+  "CPU fan": "Quạt CPU",
+  "GPU fan": "Quạt GPU",
+  "GPU power": "Điện năng GPU",
+  "Download": "Tải xuống",
+  "Upload": "Tải lên",
+  "Battery": "Pin",
+  "Last 2 minutes": "2 phút gần nhất",
+  "Components": "Thành phần",
+  "Laptop": "Laptop",
+  "3D model": "Mô hình 3D",
+  "Your PC in 3D: drag to rotate it and hover a component to see where it is.": "Máy của bạn trong không gian 3D: kéo để xoay, di chuột lên linh kiện để xem vị trí của nó.",
+  "Drag to rotate it. Scroll to zoom in.": "Kéo để xoay. Cuộn chuột để phóng to.",
+  "Rotate, press to reset": "Xoay, nhấn để đặt lại",
+  "Zoom": "Thu phóng",
+  "Right stick to rotate it, LB and RB to zoom, press the stick to reset.": "Cần phải để xoay, LB và RB để thu phóng, nhấn cần để đặt lại."
+}

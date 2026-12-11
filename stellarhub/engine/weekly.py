@@ -341,7 +341,7 @@ def build(s, start, end, now, last_tip=None, ident=None, day=None, first=None):
 # ---------------------------------------------------------------- the notification
 def _n1(x):
     s = f"{float(x):.1f}"
-    return s.replace(".", ",") if language() in ("es", "pt", "it", "fr", "ru", "uk") else s
+    return s.replace(".", ",") if language() in ("es", "pt", "it", "fr", "ru", "uk", "vi") else s
 
 
 def _sep():
