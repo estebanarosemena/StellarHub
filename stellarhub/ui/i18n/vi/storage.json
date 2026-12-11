@@ -237,5 +237,6 @@
   "Pick which one to keep. The others go to the Trash.": "Chọn bản muốn giữ. Các bản còn lại vào Thùng rác.",
   "Duplicate copies sent to the Trash": "Đã gửi các bản sao trùng lặp vào Thùng rác",
   "{size} sent to the Trash.": "Đã gửi {size} vào Thùng rác.",
-  "Restored {n} of {total}. The rest are in the Trash.": "Đã khôi phục {n}/{total}. Phần còn lại ở trong Thùng rác."
+  "Restored {n} of {total}. The rest are in the Trash.": "Đã khôi phục {n}/{total}. Phần còn lại ở trong Thùng rác.",
+  "Click a folder to open it, right-click to select it. Scroll back to go up.": "Nhấp vào thư mục để mở, nhấp chuột phải để chọn. Cuộn ngược lại để lên một cấp."
 }
