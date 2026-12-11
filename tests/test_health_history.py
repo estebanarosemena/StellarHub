@@ -323,6 +323,11 @@ class DayClose(Base):
         self.assertIn("2026-03-29", days)
 
     def test_a_start_on_a_new_day_closes_yesterday(self):
+        # 41 minutes after the start the real daily snapshot would begin in its own thread; on a loaded CI runner it
+        # outlived the day change and wrote over the closed day (KeyError 'cpuT', 4.0.1 and 4.2.0 tags; pendientes #55)
+        no_snap = mock.patch.object(health, "_snap_due", return_value=False)
+        no_snap.start()
+        self.addCleanup(no_snap.stop)
         self.now = ts(D(1), 20)
         self.start()
         for i in range(40):
