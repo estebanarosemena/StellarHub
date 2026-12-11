@@ -237,5 +237,6 @@
   "Pick which one to keep. The others go to the Trash.": "Виберіть, яку залишити. Решта піде в Кошик.",
   "Duplicate copies sent to the Trash": "Дублікати відправлено в Кошик",
   "{size} sent to the Trash.": "{size} відправлено в Кошик.",
-  "Restored {n} of {total}. The rest are in the Trash.": "Відновлено {n} з {total}. Решта в Кошику."
+  "Restored {n} of {total}. The rest are in the Trash.": "Відновлено {n} з {total}. Решта в Кошику.",
+  "Click a folder to open it, right-click to select it. Scroll back to go up.": "Клацніть папку, щоб відкрити її, або клацніть правою кнопкою, щоб виділити. Прокрутіть назад, щоб піднятися."
 }

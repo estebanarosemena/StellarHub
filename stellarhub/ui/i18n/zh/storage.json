@@ -237,5 +237,6 @@
   "Pick which one to keep. The others go to the Trash.": "选择要保留的一个，其余的会移到回收站。",
   "Duplicate copies sent to the Trash": "重复副本已移到回收站",
   "{size} sent to the Trash.": "已将 {size} 移到回收站。",
-  "Restored {n} of {total}. The rest are in the Trash.": "已恢复 {n} 个（共 {total} 个），其余的在回收站中。"
+  "Restored {n} of {total}. The rest are in the Trash.": "已恢复 {n} 个（共 {total} 个），其余的在回收站中。",
+  "Click a folder to open it, right-click to select it. Scroll back to go up.": "单击文件夹将其打开，右键单击将其选中。向后滚动返回上一级。"
 }

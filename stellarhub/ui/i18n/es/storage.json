@@ -237,5 +237,6 @@
   "Pick which one to keep. The others go to the Trash.": "Elige cuál conservar. Las demás van a la Papelera.",
   "Duplicate copies sent to the Trash": "Copias duplicadas enviadas a la Papelera",
   "{size} sent to the Trash.": "{size} enviados a la Papelera.",
-  "Restored {n} of {total}. The rest are in the Trash.": "Restauradas {n} de {total}. El resto están en la Papelera."
+  "Restored {n} of {total}. The rest are in the Trash.": "Restauradas {n} de {total}. El resto están en la Papelera.",
+  "Click a folder to open it, right-click to select it. Scroll back to go up.": "Haz clic en una carpeta para abrirla y clic derecho para seleccionarla. Desplázate hacia atrás para subir."
 }

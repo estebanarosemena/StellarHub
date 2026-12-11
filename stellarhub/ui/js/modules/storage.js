@@ -423,7 +423,8 @@ function draw(now) {
   if (TM.hoverTop) { const r = TM.rects.get(TM.hoverTop.id); if (r) { ctx.strokeStyle = getAcc2(); ctx.lineWidth = 2; ctx.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2); } }
   const hl = TM.hover && TM.rects.get(TM.hover.id);
   if (hl && TM.hover !== TM.hoverTop) { ctx.strokeStyle = TMC.sel; ctx.lineWidth = 1.5; ctx.strokeRect(hl.x + .75, hl.y + .75, Math.max(1, hl.w - 1.5), Math.max(1, hl.h - 1.5)); }
-  if (TM.sel && TM.sel !== TM.hover) { const r = TM.rects.get(TM.sel.id); if (r) { ctx.setLineDash([4, 3]); ctx.strokeStyle = TMC.sel; ctx.lineWidth = 1.5; ctx.strokeRect(r.x + .75, r.y + .75, Math.max(1, r.w - 1.5), Math.max(1, r.h - 1.5)); ctx.setLineDash([]); } }
+  /* the selected tile keeps a dashed outline even under the pointer (4.1.1: a right-click must show it took) */
+  if (TM.sel) { const r = TM.rects.get(TM.sel.id); if (r) { ctx.setLineDash([4, 3]); ctx.strokeStyle = TMC.sel; ctx.lineWidth = 2; ctx.strokeRect(r.x + 1, r.y + 1, Math.max(1, r.w - 2), Math.max(1, r.h - 2)); ctx.setLineDash([]); } }
 }
 let acc2 = '#9ED6FF'; const getAcc2 = () => acc2;
 SH.on('look', () => { acc2 = getComputedStyle(document.documentElement).getPropertyValue('--accent2').trim() || '#9ED6FF'; mapColors(); hatch = null; TM.baseL = null; TM.dirty = true; });
@@ -548,7 +549,7 @@ function renderMap(el) {
   el.classList.add('fill');
   el.innerHTML = `<div class="st-map">
     <div class="st-mainc">
-      <div class="st-bar" data-asm><nav class="st-crumbs" aria-label="${T('Path')}"></nav><span class="sp"></span><span class="faint st-hint">${T('Click a folder to open it. Scroll back to go up.')}</span>
+      <div class="st-bar" data-asm><nav class="st-crumbs" aria-label="${T('Path')}"></nav><span class="sp"></span><span class="faint st-hint">${T('Click a folder to open it, right-click to select it. Scroll back to go up.')}</span>
         <button class="st-free${state.settings.storageShowFree !== false ? ' on' : ''}" data-free title="${T("Show the drive's free space on the map")}"><span class="st-fsw"></span>${T('Free space')}</button>
         <button class="btn sm ghost" data-up>${ic('up')}${T('Up one level')}</button></div>
       <div class="st-cvw pan" data-asm data-nofade><canvas></canvas><div class="st-tip"></div>
@@ -586,6 +587,15 @@ function renderMap(el) {
     if (TM.A || !TM.ready) return;
     if (TM.hoverTop && TM.hoverTop.dir) zoomTo(deepen(TM.hoverTop));
     else if (TM.hover && !TM.hover.free) { TM.sel = TM.hover; TM.dirty = true; renderInfo(); }
+  });
+  /* 4.1.1 (#47): a right-click selects the tile under the pointer, a folder too (a left click opens a folder), and
+     again on it lets it go. The panel then keeps showing it once the pointer leaves the map, so its buttons (Show in
+     File Explorer...) can be reached without crossing other tiles that would take its place. */
+  TM.cv.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    if (TM.A || !TM.ready) return;
+    const n = TM.hover && !TM.hover.free ? TM.hover : null;
+    TM.sel = n && n !== TM.sel ? n : null; TM.dirty = true; SH.sound('click'); renderInfo();
   });
   TM.cv.addEventListener('wheel', e => { TM.wheelAt = performance.now(); if (TM.A || !TM.ready) return; e.preventDefault();
     if (e.deltaY < 0 && TM.hoverTop && TM.hoverTop.dir) zoomTo(TM.hoverTop); else if (e.deltaY > 0 && TM.cur.parent) zoomTo(TM.cur.parent); }, { passive: false });
@@ -685,7 +695,9 @@ function sideSkeleton() {
 }
 function renderInfo() {
   const box = $(`#v-${ID} .st-info`); if (!box || !TM.ready) return;
-  let n = TM.hover || TM.sel || TM.cur; if (n.free) n = TM.cur;
+  /* a selected tile holds the panel (4.1.1, #47): the pointer on its way to the panel's buttons crosses other tiles,
+     which still show in the tooltip */
+  let n = TM.sel || TM.hover || TM.cur; if (n.free) n = TM.cur;
   const key = n.id + ':' + (n === TM.cur ? 'c' : 'n') + ':' + n.size;
   if (box.dataset.k === key) return; box.dataset.k = key;
   const disk = API.disk();

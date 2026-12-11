@@ -237,5 +237,6 @@
   "Pick which one to keep. The others go to the Trash.": "残すものを選んでください。ほかはゴミ箱に移動します。",
   "Duplicate copies sent to the Trash": "重複したコピーをゴミ箱に移動しました",
   "{size} sent to the Trash.": "{size} をゴミ箱に移動しました。",
-  "Restored {n} of {total}. The rest are in the Trash.": "{total} 件中 {n} 件を元に戻しました。残りはゴミ箱にあります。"
+  "Restored {n} of {total}. The rest are in the Trash.": "{total} 件中 {n} 件を元に戻しました。残りはゴミ箱にあります。",
+  "Click a folder to open it, right-click to select it. Scroll back to go up.": "フォルダーをクリックすると開き、右クリックすると選択します。後ろにスクロールすると上の階層に戻ります。"
 }

@@ -237,5 +237,6 @@
   "Pick which one to keep. The others go to the Trash.": "Выберите, какую оставить. Остальные отправятся в Корзину.",
   "Duplicate copies sent to the Trash": "Дубликаты отправлены в Корзину",
   "{size} sent to the Trash.": "{size} отправлено в Корзину.",
-  "Restored {n} of {total}. The rest are in the Trash.": "Восстановлено {n} из {total}. Остальные в Корзине."
+  "Restored {n} of {total}. The rest are in the Trash.": "Восстановлено {n} из {total}. Остальные в Корзине.",
+  "Click a folder to open it, right-click to select it. Scroll back to go up.": "Щёлкните папку, чтобы открыть её, или щёлкните правой кнопкой, чтобы выделить. Прокрутите назад, чтобы подняться."
 }
