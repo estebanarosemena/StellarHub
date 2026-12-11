@@ -29,6 +29,8 @@ const POSIX = HOST !== 'windows';
 const PKG_RE = /^(cask|formula|flatpak|native):[A-Za-z0-9@+._:|-]{1,290}$/;
 const MINE = HOST === 'macos' ? /^(cask|formula):/ : HOST === 'linux' ? /^(flatpak|native):/ : /(?!)/;
 const okId = id => ID_RE.test(id || '') || (POSIX && PKG_RE.test(id || ''));
+/* a kit (a code, a file) keeps the apps of every system: the ones that don't exist here are said, never selected */
+const kitId = id => ID_RE.test(id || '') || PKG_RE.test(id || '');
 const HOME_SRC = HOST === 'macos' ? 'Homebrew' : HOST === 'linux' ? 'Flathub' : 'winget';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -1283,7 +1285,7 @@ function parseCode(s) {
     const apps = []; unb64u(m[1]).forEach((b, i) => { for (let j = 0; j < 8; j++) if (b & (1 << j)) { const a = CATALOG[i * 8 + j]; if (a) apps.push(a); } });
     let name = '';
     if (m[2]) { const meta = JSON.parse(new TextDecoder().decode(unb64u(m[2]))); name = String(meta.n || '').slice(0, 60);
-      (Array.isArray(meta.x) ? meta.x : []).forEach(x => { const [id, n] = Array.isArray(x) ? x : [x, x]; if (okId(String(id)) && !apps.some(a => a.id === id)) apps.push(appOf({ id, name: String(n || id).slice(0, 80) })); }); }
+      (Array.isArray(meta.x) ? meta.x : []).forEach(x => { const [id, n] = Array.isArray(x) ? x : [x, x]; if (kitId(String(id)) && !apps.some(a => a.id === id)) apps.push(appOf({ id, name: String(n || id).slice(0, 80) })); }); }
     return apps.length ? { name, apps } : null;
   } catch { return null; }
 }
@@ -1327,7 +1329,7 @@ function importDialog() {
   const inp = $('input', d.el); setTimeout(() => inp.focus(), 60);
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') $('[data-yes]', d.el).click(); });
   $('[data-fin]', d.el).addEventListener('change', async e => { const f = e.target.files[0]; if (!f) return;
-    try { const j = JSON.parse(await f.text()); const apps = (Array.isArray(j) ? j : j.apps || []).map(x => typeof x === 'string' ? { id: x } : x).filter(x => x && ID_RE.test(String(x.id || ''))).map(appOf);
+    try { const j = JSON.parse(await f.text()); const apps = (Array.isArray(j) ? j : j.apps || []).map(x => typeof x === 'string' ? { id: x } : x).filter(x => x && kitId(String(x.id || ''))).map(appOf);
       if (!apps.length) throw new Error('empty'); d.close(); imported({ name: String(j.name || '').slice(0, 60), apps }); }
     catch { const p = $('.hg-ierr', d.el); p.textContent = t("That file isn't an App Hangar kit."); p.hidden = false; } });
 }
@@ -1336,6 +1338,7 @@ function imported(k) {
   const gone = k.apps.filter(a => !avail(a)).length;
   if (gone) SH.toast(gone === 1 ? t("1 app from this kit isn't available on {os}.", { os: SH.osFamily() }) : t("{n} apps from this kit aren't available on {os}.", { n: gone, os: SH.osFamily() }));
   const saved = saveKit(k.name || t('Imported kit'), k.apps);
+  if (gone === k.apps.length) return;   /* (kept for the system it was made on; nothing to pick here) */
   customizeKit({ id: saved.id, n: saved.name, d: t('Imported with {n} apps.', { n: k.apps.length }), apps: saved.apps });
 }
 

@@ -722,7 +722,7 @@ def _install_one_posix(job, it, opts, report):
 
 
 def install(job, items, opts=None):
-    """Installs packages one after another. items: [{id, name, source?}];
+    """Installs packages one after another. items: [{id, name, source?}] (macOS / Linux also pkg, the reference);
     opts: {scope: user|machine|'', skipInstalled: bool, run: <id grouping a batch in the history>, dry: bool}.
     Progress: data.items[i] = {st, p, mb, msg}."""
     opts = dict(opts or {})
