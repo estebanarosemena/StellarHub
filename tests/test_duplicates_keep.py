@@ -26,6 +26,14 @@ def put(path, data):
         fh.write(data)
 
 
+def flip(fh):
+    """An edit that keeps the size and surely changes the content: the first byte inverted (writing a fixed letter
+    left random data unchanged once in 256 runs, when it already began with that letter)."""
+    first = fh.read(1)
+    fh.seek(0)
+    fh.write(bytes([first[0] ^ 0xFF]))
+
+
 class KeepChecked(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp(prefix="sh_keep_")
@@ -75,7 +83,7 @@ class KeepChecked(unittest.TestCase):
         self.assertTrue(storage.trash_copy(self.copy, self.keep)["ok"])      # hashes now remembered
         shutil.copyfile(self.keep, self.copy)
         with open(self.keep, "r+b") as fh:
-            fh.write(b"Z")
+            flip(fh)
         self.gone.clear()
         self.assertFalse(storage.trash_copy(self.copy, self.keep)["ok"])
         self.assertEqual(self.gone, [])
@@ -95,7 +103,7 @@ class KeepChecked(unittest.TestCase):
             hk = storage._remembered(self.keep, "whole", lambda: storage._whole_hash(self.keep))
             storage._remembered(self.copy, "whole", lambda: storage._whole_hash(self.copy))
             with open(self.keep, "r+b") as fh:       # same size, other content, nothing in the times to show it
-                fh.write(b"Z")
+                flip(fh)
             past = time.time() - 60
             for f in (self.keep, self.copy):         # long after that edit (both dates are old by then)
                 os.utime(f, (past, past))
@@ -116,7 +124,7 @@ class KeepChecked(unittest.TestCase):
             put(third, fh.read())
         self.assertEqual(storage.trash_copy(self.copy, self.keep)["ok"], True)
         with open(self.keep, "r+b") as fh:           # after the first copy went: the one kept is edited again
-            fh.write(b"Y")
+            flip(fh)
         self.gone.clear()
         r = storage.trash_copy(third, self.keep)
         self.assertFalse(r["ok"], r)
@@ -160,7 +168,7 @@ class KeepChecked(unittest.TestCase):
             storage._remembered(f, "whole", lambda f=f: storage._whole_hash(f))
         time.sleep(0.05)
         with open(self.keep, "r+b") as fh:
-            fh.write(b"Z")
+            flip(fh)
         with mock.patch.object(storage, "_times_trusted", return_value=True):
             r = storage.trash_copy(self.copy, self.keep)
         self.assertFalse(r["ok"], r)
