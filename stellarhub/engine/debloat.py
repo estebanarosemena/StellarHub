@@ -804,8 +804,10 @@ def apply(job, plan, reg=None):
             added = []
             failed_save = []
 
-            def save(rec):
+            def save(rec, tid=tid, st=st, added=added, failed_save=failed_save):
                 # keep the oldest backup: it is the state before StellarHub touched anything
+                # (the loop's names are bound as defaults: this closure is only ever called from apply_tweak below,
+                #  but a late-bound `tid` would write the next tweak's backup if that ever changes)
                 if tid not in st["tweaks"]:
                     st["tweaks"][tid] = rec
                     added.append(tid)

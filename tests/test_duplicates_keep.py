@@ -80,6 +80,66 @@ class KeepChecked(unittest.TestCase):
         self.assertFalse(storage.trash_copy(self.copy, self.keep)["ok"])
         self.assertEqual(self.gone, [])
 
+    def test_the_remembered_hash_never_decides_alone(self):
+        """A file system that stamps two writes with the same time (tmpfs: ~1 ms, FAT/exFAT: 2 s, HFS+: 1 s) leaves
+        the tuple _identity compares untouched when an edit keeps the size, so the hash the search remembered is
+        served again for content it no longer describes. The check that decides whether a copy is deleted must read
+        the files, not ask the cache -- and must keep doing that however long ago the edit was. Both dates are moved
+        back here: the second click on the same group comes later, and a file system may also have rounded the write
+        down. A check that only treats "changed a moment ago" as suspicious trusts the stale hash and sends the last
+        copy away."""
+        same_tick = lambda p: (7, 0, 1 if p == self.keep else 2, 0, os.path.getsize(p), 0, 0, 0)   # noqa: E731
+        with mock.patch.object(storage, "_identity", side_effect=same_tick):
+            # what the search does: hash both copies and remember them
+            hk = storage._remembered(self.keep, "whole", lambda: storage._whole_hash(self.keep))
+            storage._remembered(self.copy, "whole", lambda: storage._whole_hash(self.copy))
+            with open(self.keep, "r+b") as fh:       # same size, other content, nothing in the times to show it
+                fh.write(b"Z")
+            past = time.time() - 60
+            for f in (self.keep, self.copy):         # long after that edit (both dates are old by then)
+                os.utime(f, (past, past))
+            # the stale hash is what the cache answers now, for the edited file: it is not the content on disk
+            self.assertEqual(storage._remembered(self.keep, "whole", lambda: "read again"), hk)
+            self.assertNotEqual(storage._whole_hash(self.keep), hk)
+            self.gone.clear()
+            r = storage.trash_copy(self.copy, self.keep)
+        self.assertFalse(r["ok"], r)
+        self.assertEqual(self.gone, [])
+        self.assertTrue(os.path.exists(self.copy), "the copy stays: it is no longer a duplicate of what is kept")
+
+    def test_the_kept_copy_is_read_again_for_every_copy_sent_away(self):
+        """No hash cache, no three-second window: the two files are read for each copy, so an edit is caught whether
+        the click comes a moment or an hour after it (and the second copy of a group is checked as the first)."""
+        third = os.path.join(self.d, "c", "x.bin")
+        with open(self.keep, "rb") as fh:
+            put(third, fh.read())
+        self.assertEqual(storage.trash_copy(self.copy, self.keep)["ok"], True)
+        with open(self.keep, "r+b") as fh:           # after the first copy went: the one kept is edited again
+            fh.write(b"Y")
+        self.gone.clear()
+        r = storage.trash_copy(third, self.keep)
+        self.assertFalse(r["ok"], r)
+        self.assertEqual(self.gone, [])
+        self.assertTrue(os.path.exists(third))
+
+    def test_a_copy_that_changes_while_it_is_checked_is_not_deleted(self):
+        """The two files are read whole, and a big one takes a while: a program may write it meantime. The identity is
+        asked for once more after the hashes, so what goes to the Recycle Bin is what was compared, not what a write
+        left there."""
+        seen = {"copy": 0}
+
+        def identity(p):
+            if p == self.copy:
+                seen["copy"] += 1
+                if seen["copy"] > 1:       # the second time it is asked, after the hashes: it changed under us
+                    return (7, 0, 99, 0, os.path.getsize(p), 0, 0, 0)
+            return (7, 0, 1 if p == self.keep else 2, 0, os.path.getsize(p), 0, 0, 0)
+        with mock.patch.object(storage, "_identity", side_effect=identity):
+            r = storage.trash_copy(self.copy, self.keep)
+        self.assertFalse(r["ok"], r)
+        self.assertEqual(self.gone, [])
+        self.assertTrue(os.path.exists(self.copy))
+
     def test_the_same_file_under_two_names_is_not_a_copy(self):
         os.remove(self.copy)
         os.link(self.keep, self.copy)
