@@ -56,8 +56,9 @@ possible, and the interface is designed to be a pleasure to use: smooth animatio
 no cluttered screens.
 
 It runs on **Windows 10 and 11**, and since 4.0 also on **macOS** (Apple Silicon) and **Linux**. On a Mac or a Linux
-PC it has Home, Live Monitor, Storage Checker, Benchmark Testing and Device Tester; the modules that change Windows
-itself (drivers, updates, uninstaller, optimizer…) stay on Windows. See [macOS and Linux](#-macos-and-linux-40-first-version).
+PC it has Home, Live Monitor, Storage Checker, Benchmark Testing, Device Tester and Program Updater (through Homebrew and the
+Mac App Store, or your distribution's packages, Flatpak and Snap); the modules that change Windows itself (drivers,
+uninstaller, optimizer, privacy, App Hangar, scheduled tasks) stay on Windows. See [macOS and Linux](#-macos-and-linux-40-first-version).
 
 ## 🌗 What's new in 3.0
 
@@ -110,8 +111,9 @@ dock icon):
 
 ## 🧩 Modules
 
-> On macOS and Linux: Home, Live Monitor, Storage Checker, Benchmark Testing and Device Tester. The others work on
-> Windows itself, so they are Windows only.
+> On macOS and Linux: Home, Live Monitor, Storage Checker, Benchmark Testing, Device Tester and Program Updater. Driver Updater, Program Remover, Super Optimizer, Privacy &
+> Security, App Hangar and Scheduled Tasks work on Windows itself, so for now they are Windows only: they don't show
+> up in the dock there. Bringing them to macOS and Linux is being studied.
 
 ### ⌂ Home
 Your PC at a glance: the real model, its components as a **tile grid** or a **3D model** you can rotate, live
@@ -135,7 +137,9 @@ installer created); and a hunter mode (point at a window to find out which progr
 
 ### ↻ Program Updater
 App updates through **winget**, Windows Update, Microsoft Store, system components (.NET, Visual C++, WebView2…)
-and developer tools (pip, npm), with release notes and a queue that shows real progress. When an update fails it
+and developer tools (pip, npm); on macOS through **Homebrew** and the Mac App Store (`mas`), with macOS updates
+listed, and on Linux through your distribution's packages (PackageKit: apt, dnf, zypper; or pacman), **Flatpak** and
+**Snap**, with release notes and a queue that shows real progress. When an update fails it
 says why in plain words (it reads the installer's log for the step that failed and the program that held its files),
 with Details, "Close X and retry" and "Open the installer"; App Hangar does the same for installs.
 
@@ -284,7 +288,8 @@ before changing a PC stays on that PC, so those changes can be undone there.
 
 StellarHub 4.0 also runs on **macOS 13 or later on Apple Silicon** and on **64-bit Linux** (x86_64, glibc 2.35 or
 later: Ubuntu 22.04, Debian 12, Fedora, Arch and newer; X11 or Wayland). There it has Home, Live Monitor, Storage
-Checker, Benchmark Testing and Device Tester; the modules that change Windows itself stay on Windows.
+Checker, Benchmark Testing, Device Tester and Program Updater; the modules that change Windows itself stay on
+Windows.
 
 | | File | Updates itself |
 |---|---|---|
@@ -525,7 +530,10 @@ designs/                   the early design explorations
 - [x] Handheld gaming PCs and small screens: compact scrolling layout, full controller navigation, handheld 3D view (2.1.0)
 - [x] 3D views for tablets, all-in-ones and mini PCs (2.1.0)
 - [x] Light mode, Health over time, Gaming and Quiet profiles, Weekly report (3.0.0)
-- [x] macOS (Apple Silicon) and Linux: Home, Live Monitor, Storage Checker, Benchmark Testing and Device Tester (4.0.0)
+- [x] macOS (Apple Silicon) and Linux: Home, Live Monitor, Storage Checker, Benchmark Testing, Device Tester and Program Updater (4.0.0)
+- [x] Vietnamese, the tenth language (4.2.0)
+- [ ] Driver Updater, Program Remover, Super Optimizer, Privacy & Security, App Hangar and Scheduled Tasks on macOS
+  and Linux (being studied)
 - [ ] Code-signed releases (SignPath Foundation)
 
 ## 🤝 Contributing
