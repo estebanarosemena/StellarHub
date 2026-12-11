@@ -17,11 +17,12 @@
 ; file when it ends, and opens StellarHub itself the moment the files are in place (or, if the installation failed,
 ; the previous version again), so nothing is left waiting on a helper.
 ;
-; The wizard follows the Windows display language (English, Spanish, Portuguese, Italian, French, Chinese, Japanese, Russian
-; or Ukrainian); /LANG=spanish (english, portuguese, italian, french, chinesesimplified, japanese, russian, ukrainian) forces one.
+; The wizard follows the Windows display language (English, Spanish, Portuguese, Italian, French, Chinese, Japanese, Russian,
+; Ukrainian or Vietnamese); /LANG=spanish (english, portuguese, italian, french, chinesesimplified, japanese, russian,
+; ukrainian, vietnamese) forces one.
 ; Silent installs keep the current settings, or use the defaults on a first install. They can also set the options:
 ;   /OPTIONS=desktop,startup,admin,widget,updates   (the ones listed are turned on, the rest off)
-;   /APPLANG=es                             (en, es, pt, it, fr, zh, ja, ru, uk)
+;   /APPLANG=es                             (en, es, pt, it, fr, zh, ja, ru, uk, vi)
 
 #ifndef AppVersion
   #error Pass the version: ISCC /DAppVersion=x.y.z StellarHub.iss
@@ -763,6 +764,7 @@ begin
   LangCombo.Items.Add('日本語');
   LangCombo.Items.Add('Русский');
   LangCombo.Items.Add('Українська');
+  LangCombo.Items.Add('Tiếng Việt');
   LangCombo.ItemIndex := AppLangIndex(WasLang);
   LangLabel.FocusControl := LangCombo;
 end;

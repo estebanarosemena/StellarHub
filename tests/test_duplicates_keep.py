@@ -89,7 +89,8 @@ class KeepChecked(unittest.TestCase):
         down. A check that only treats "changed a moment ago" as suspicious trusts the stale hash and sends the last
         copy away."""
         same_tick = lambda p: (7, 0, 1 if p == self.keep else 2, 0, os.path.getsize(p), 0, 0, 0)   # noqa: E731
-        with mock.patch.object(storage, "_identity", side_effect=same_tick):
+        # 4.2.0: such a file system (FAT/exFAT, HFS+, a network share...) is not one whose times are trusted
+        with mock.patch.object(storage, "_identity", side_effect=same_tick),                 mock.patch.object(storage, "_times_trusted", return_value=False):
             # what the search does: hash both copies and remember them
             hk = storage._remembered(self.keep, "whole", lambda: storage._whole_hash(self.keep))
             storage._remembered(self.copy, "whole", lambda: storage._whole_hash(self.copy))
@@ -139,6 +140,51 @@ class KeepChecked(unittest.TestCase):
         self.assertFalse(r["ok"], r)
         self.assertEqual(self.gone, [])
         self.assertTrue(os.path.exists(self.copy))
+
+    def test_where_times_are_trusted_the_search_hash_spares_the_reading(self):
+        """4.2.0: on NTFS, ReFS, APFS, ext4, btrfs, xfs... every write moves _identity(), so the hash the search kept is
+        used and a click on a big copy reads no gigabytes; anywhere else both files are read again, whole."""
+        for f in (self.keep, self.copy):
+            storage._remembered(f, "whole", lambda f=f: storage._whole_hash(f))
+        with mock.patch.object(storage, "_times_trusted", return_value=True),                 mock.patch.object(storage, "_whole_hash", side_effect=AssertionError("read again")):
+            self.assertIsNone(storage._keep_problem(self.keep, self.copy))
+        reads = []
+        real = storage._whole_hash
+        with mock.patch.object(storage, "_times_trusted", return_value=False),                 mock.patch.object(storage, "_whole_hash", side_effect=lambda f: reads.append(f) or real(f)):
+            self.assertIsNone(storage._keep_problem(self.keep, self.copy))
+        self.assertEqual(sorted(reads), sorted([self.keep, self.copy]))
+
+    def test_an_edit_on_a_trusted_file_system_is_still_seen(self):
+        """Where times are trusted, an edit moves _identity(): the remembered hash is not served and the copy stays."""
+        for f in (self.keep, self.copy):
+            storage._remembered(f, "whole", lambda f=f: storage._whole_hash(f))
+        time.sleep(0.05)
+        with open(self.keep, "r+b") as fh:
+            fh.write(b"Z")
+        with mock.patch.object(storage, "_times_trusted", return_value=True):
+            r = storage.trash_copy(self.copy, self.keep)
+        self.assertFalse(r["ok"], r)
+        self.assertTrue(os.path.exists(self.copy))
+
+    def test_network_and_unknown_drives_are_not_trusted(self):
+        b = chr(92)
+        if storage._POSIX:
+            fs = storage._platform.get("fs")
+            with mock.patch.object(fs, "drive_type", return_value="network"):
+                self.assertFalse(storage._times_trusted("/mnt/share/x.bin"))
+            with mock.patch.object(fs, "drive_type", return_value="removable"),                     mock.patch.object(fs, "mount_of", return_value=("/media/usb", "vfat", "/dev/sdb1")):
+                self.assertFalse(storage._times_trusted("/media/usb/x.bin"))
+            with mock.patch.object(fs, "drive_type", return_value="fixed"),                     mock.patch.object(fs, "mount_of", return_value=("/", "ext4", "/dev/sda2")):
+                self.assertTrue(storage._times_trusted("/home/x.bin"))
+        else:
+            self.assertFalse(storage._times_trusted(b * 2 + "server" + b + "share" + b + "x.bin"))
+            with mock.patch.object(storage, "drives", return_value=[{"letter": "E:", "fs": "exFAT"},
+                                                                    {"letter": "F:", "fs": "NTFS"}]):
+                storage._fs_kind["t"] = 0
+                self.assertFalse(storage._times_trusted("E:" + b + "x.bin"))
+                self.assertTrue(storage._times_trusted("F:" + b + "x.bin"))
+                self.assertFalse(storage._times_trusted("Z:" + b + "x.bin"))   # a mapped network drive is not listed
+            storage._fs_kind["t"] = 0
 
     def test_the_same_file_under_two_names_is_not_a_copy(self):
         os.remove(self.copy)
