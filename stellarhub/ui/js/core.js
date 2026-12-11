@@ -284,10 +284,10 @@ async function loadSettings() {
   /* the registry cleaner is opt-in (setting registryCleaner, default off). Someone upgrading, with no such key saved yet,
      keeps it on only if they already have registry-fix backups; the answer is saved so this runs once. */
   if (inApp && isObj(saved) && typeof saved.registryCleaner !== 'boolean') {
-    /* 4.0.0: only where there is a Super Optimizer (SH.caps; macOS / Linux have none, and asking before the table came
-       was a refusal in the log). WebView2 is Windows, where it always exists: nothing waits there, as before. */
+    /* 4.0.0: only where there is a registry cleaner (SH.caps; macOS / Linux have none (4.3.0: their Super Optimizer is
+       Cleanup and Startup), and asking before the table came was a refusal in the log). WebView2 is Windows, where it always exists: nothing waits there, as before. */
     if (!WEBVIEW2) await capsReady;
-    let had = false; if (has('optimizer')) { try { had = (await engine('optimizer', 'registry_backups_exist')) === true; } catch {} }
+    let had = false; if (has('optimizer.registry')) { try { had = (await engine('optimizer', 'registry_backups_exist')) === true; } catch {} }
     state.settings.registryCleaner = had; call('settings_set', { registryCleaner: had });
   }
   /* the language lives in the settings; i18n.js read a local copy to translate before this point. If they differ

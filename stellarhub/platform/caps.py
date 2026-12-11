@@ -17,7 +17,8 @@ MODULES = ("home", "monitor", "drivers", "remover", "updater", "hangar", "storag
            "benchmark", "tester", "autopilot")
 PORTABLE_MODULES = ("home", "monitor", "storage", "benchmark", "tester")
 # Phase 2 modules that have their macOS / Linux implementation (plan.md, phase 2; each one tested in CI on both)
-PHASE2_MODULES = ("updater", "hangar")   # 2.1: Program Updater; 4.3.0: App Hangar (platform/<os>/packages.py)
+PHASE2_MODULES = ("updater", "hangar", "optimizer")   # 2.1: Program Updater; 4.3.0: App Hangar (platform/<os>/packages.py),
+#                                                 Super Optimizer's Cleanup and Startup (platform/<os>/cleaner.py, startitems.py)
 
 # Parts of a module, or of the app, that exist on some systems only. Windows: all True.
 FEATURES = {
@@ -50,6 +51,12 @@ FEATURES = {
     # Program Updater (phase 2.1): Windows' sources; elsewhere the system's package managers (platform/<os>/packages.py)
     "updater.winget": "Program Updater with winget, Windows Update (pause, history), Defender and pinning versions",
     "updater.store": "Program Updater > Store (Microsoft Store apps)",
+    # Super Optimizer (4.3.0): Cleanup and Startup exist everywhere; these tabs are Windows' only for now
+    "optimizer.services": "Super Optimizer > Services",
+    "optimizer.registry": "Super Optimizer > Registry (the registry cleaner)",
+    "optimizer.repair": "Super Optimizer > Repair (SFC, DISM, chkdsk, network)",
+    "optimizer.performance": "Super Optimizer > Performance (power plan, visual effects, background apps)",
+    "optimizer.debloat": "Super Optimizer > Debloat (engine/debloat.py)",
     "updater.components": "Program Updater > Components (.NET, Visual C++, WebView2, the BIOS card)",
     "updater.dev": "Program Updater > Development (pip, npm, Git, WSL)",
     # App Hangar (4.3.0): winget's options; elsewhere Homebrew / Flathub install the one way they have
@@ -67,6 +74,8 @@ _POSIX_FEATURES = {
     "settings.tools": False, "power": False, "trayFree": False, "monitor.health": False, "health.antivirus": False,
     "updater.winget": False, "updater.store": False, "updater.components": False, "updater.dev": False,
     "hangar.scope": False,
+    "optimizer.services": False, "optimizer.registry": False, "optimizer.repair": False,
+    "optimizer.performance": False, "optimizer.debloat": False,
     "sensors.cpuTemp": False,
 }
 _TABLE = {
@@ -82,11 +91,11 @@ _TABLE = {
 # module is allowed whatever this says. tests/test_caps.py checks that every file in stellarhub/engine/ is listed.
 ENGINE = {
     "adl": "cpuTempOffer", "appx": False, "authenticode": False, "autopilot": "autopilot", "backups": "backups",
-    "benchmark": "benchmark", "debloat": "optimizer", "drivers": "drivers", "fakepc": True, "hangar": "hangar",
+    "benchmark": "benchmark", "debloat": "optimizer.debloat", "drivers": "drivers", "fakepc": True, "hangar": "hangar",
     "health": "health", "jobs": True, "lhm": "cpuTempOffer", "monitor": "monitor", "ntfs": "storage.fastScan",
-    "optimizer": "optimizer", "pcfit": True, "powerctl": False, "privacy": "privacy", "profiles": "profiles", "ps": False,
+    "optimizer": "optimizer", "optimizer_posix": "optimizer", "pcfit": True, "powerctl": False, "privacy": "privacy", "profiles": "profiles", "ps": False,
     "removal": "remover", "remover": "remover", "secstatus": "privacy", "selfupdate": "selfUpdate",
-    "sensors": "cpuTempOffer", "startapps": "optimizer", "storage": "storage", "system": "home",
+    "sensors": "cpuTempOffer", "startapps": False, "storage": "storage", "system": "home",
     "telemetry": True, "updater": "updater", "weekly": "weekly", "wevt": False, "wingetfail": "updater.winget",
     "wlan": False, "wmi": False,
 }

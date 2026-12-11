@@ -491,5 +491,6 @@
   "Closing the window hides it; StellarHub keeps running in the menu bar. To quit: click its icon > Quit.": "关闭窗口只会隐藏它，StellarHub 继续在菜单栏中运行。要退出：点击它的图标 > 退出。",
   "Closing the window hides it; StellarHub keeps running in the tray. To quit: open its menu > Quit.": "关闭窗口只会隐藏它，StellarHub 继续在系统托盘中运行。要退出：打开它的菜单 > 退出。",
   "Storage Checker and Program Updater check the PC as soon as you open them. Off: they show the last results and wait for you to press Analyze.": "存储分析和程序更新会在打开时立即检查电脑。关闭时：它们显示上次的结果，等你点击“扫描”。",
-  "Python, pywebview and {engine}; three.js for the 3D model; Unbounded and Onest fonts.": "Python、pywebview 和 {engine}；3D 模型使用 three.js；字体为 Unbounded 和 Onest。"
+  "Python, pywebview and {engine}; three.js for the 3D model; Unbounded and Onest fonts.": "Python、pywebview 和 {engine}；3D 模型使用 three.js；字体为 Unbounded 和 Onest。",
+  "Clean caches and junk files and choose what starts with you. Every change can be undone.": "清理缓存和垃圾文件，选择随你启动的项目。每项更改都可以撤销。"
 }

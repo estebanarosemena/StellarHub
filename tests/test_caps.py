@@ -90,15 +90,17 @@ class Capabilities(unittest.TestCase):
 
     def test_phase_1_modules_on_macos_and_linux(self):
         """Phase 1's portable modules, and the phase 2 ones whose macOS / Linux side is in (2.1: the Program Updater;
-        4.3.0: App Hangar)."""
+        4.3.0: App Hangar, Super Optimizer's Cleanup and Startup)."""
         for osn in ("macos", "linux"):
             mods = caps.table(osn)["modules"]
             self.assertEqual(sorted(k for k, v in mods.items() if v),
-                             ["benchmark", "hangar", "home", "monitor", "storage", "tester", "updater"])
-            self.assertEqual(caps.PHASE2_MODULES, ("updater", "hangar"))
+                             ["benchmark", "hangar", "home", "monitor", "optimizer", "storage", "tester", "updater"])
+            self.assertEqual(caps.PHASE2_MODULES, ("updater", "hangar", "optimizer"))
             f = caps.table(osn)["features"]
             for off in ("customChrome", "trayPanel", "admin", "settings.alwaysAdmin", "profiles", "cpuTempOffer",
-                        "monitor.dns", "storage.fastScan", "health.restorePoints", "backups", "hangar.scope"):
+                        "monitor.dns", "storage.fastScan", "health.restorePoints", "backups", "hangar.scope",
+                        "optimizer.services", "optimizer.registry", "optimizer.repair", "optimizer.performance",
+                        "optimizer.debloat"):
                 self.assertFalse(f[off], (osn, off))
             # (selfUpdate since phase 3: the .app, the AppImage and the .deb update themselves)
             for on in ("widget", "autostart", "storage.restore", "health", "weekly", "monitor.batteryReport",
@@ -129,9 +131,9 @@ class Capabilities(unittest.TestCase):
             self.assertTrue(caps.module_allowed(name, "windows"), name)
         for osn in ("macos", "linux"):
             for name in ("system", "monitor", "storage", "benchmark", "pcfit", "health", "weekly", "jobs", "updater",
-                         "hangar"):
+                         "hangar", "optimizer", "optimizer_posix"):
                 self.assertTrue(caps.module_allowed(name, osn), (osn, name))
-            for name in ("drivers", "remover", "removal", "wingetfail", "optimizer", "debloat", "privacy",
+            for name in ("drivers", "remover", "removal", "wingetfail", "debloat", "startapps", "privacy",
                          "autopilot", "profiles", "lhm", "sensors", "ntfs", "wmi", "ps", "backups", "nonexistent"):
                 self.assertFalse(caps.module_allowed(name, osn), (osn, name))
 

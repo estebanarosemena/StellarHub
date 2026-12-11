@@ -26,8 +26,8 @@ POSIX = OS != "windows"
 # The interfaces of phase 1, the Program Updater's packages of phase 2.1 and selfupdate of phase 3 (base.py documents each one) and the
 # ones planned for later phases (their names are taken now so no package invents another; their modules do not exist yet).
 INTERFACES = ("paths", "instance", "shell", "window", "tray", "autostart", "hwinfo", "sensors", "fs", "benchio",
-              "packages", "selfupdate")
-LATER = ("cleaner", "startitems", "elevate", "notify")
+              "packages", "selfupdate", "cleaner", "startitems")
+LATER = ("elevate", "notify")
 
 
 class NotAvailable(PermissionError):

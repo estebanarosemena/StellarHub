@@ -69,14 +69,14 @@ class CapsInCore(unittest.TestCase):
 
     def test_linux_and_macos_dock_is_exactly_the_portable_modules(self):
         """Phase 1's portable modules, plus the phase 2 ones whose macOS / Linux side is in (the Program Updater; App
-        Hangar since 4.3.0)."""
+        Hangar and Super Optimizer since 4.3.0)."""
         for os_name in ("linux", "macos"):
             got = self.run_caps(f"""
               const ok = setCaps({json.dumps(caps.table(os_name))});
               const list = capsList(DOCK);
               out({{ ok, list, ids: list.filter(x => x !== '|'), emitted }});""")
             self.assertTrue(got["ok"])
-            self.assertEqual(got["ids"], ["home", "monitor", "updater", "hangar", "storage", "benchmark", "tester"],
+            self.assertEqual(got["ids"], ["home", "monitor", "updater", "hangar", "storage", "optimizer", "benchmark", "tester"],
                              os_name)
             self.assertEqual(sorted(got["ids"]), sorted(caps.PORTABLE_MODULES + caps.PHASE2_MODULES))
             lst = got["list"]

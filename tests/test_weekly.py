@@ -410,7 +410,8 @@ class Content(Base):
 
     def test_no_tip_opens_a_module_macos_and_linux_do_not_have(self):
         """4.0.0: "Set it up" opened Scheduled Tasks, "Clean up" and "Review startup apps" the Optimizer: none of them
-        exists on macOS / Linux (caps.py), so those tips are never picked there. The updates tip stays (Program Updater)."""
+        existed on macOS / Linux (caps.py), so those tips were never picked there. The updates tip stays (Program Updater);
+        since 4.3.0 the Optimizer's Cleanup is there too, so "Clean up" comes next."""
         now = SUNDAY
         from stellarhub.engine import health
         s = {"pending": {"apps": {"n": 3, "at": int(now * 1000)}, "junk": {"n": 9.5, "at": int(now * 1000)}}, "autopilotRoutines": []}
@@ -418,7 +419,10 @@ class Content(Base):
             with mock.patch.object(caps, "OS", os_name), \
                     mock.patch.object(health, "summary", return_value={"rows": [{"id": "boot", "level": "warn"}]}):
                 self.assertEqual(weekly.pick_tip(s, now), {"k": "updates", "v": 3}, os_name)
-                self.assertIsNone(weekly.pick_tip(s, now, "updates"), os_name)
+                self.assertEqual(weekly.pick_tip(s, now, "updates"), {"k": "junk", "v": 9.5}, os_name)
+                has = weekly._has
+                with mock.patch.object(weekly, "_has", lambda m, has=has: m != "optimizer" and has(m)):
+                    self.assertIsNone(weekly.pick_tip(s, now, "updates"), os_name)
         with mock.patch.object(caps, "OS", "windows"):
             self.assertEqual(weekly.pick_tip(s, now, "updates"), {"k": "junk", "v": 9.5})
 

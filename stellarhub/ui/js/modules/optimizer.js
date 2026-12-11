@@ -9,6 +9,11 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const gb = b => b >= 1e9 ? fmt1(b / 1e9) + ' GB' : Math.max(0, Math.round(b / 1e6)) + ' MB';
 const sec = s => fmt1(s) + ' s';
 const isMin = () => SH.effInt() === 'min';
+/* 4.3.0: on macOS and Linux the module is Cleanup and Startup (engine/optimizer_posix.py); the other tabs are Windows'
+   (caps: optimizer.services, .registry, .repair, .performance, .debloat) */
+const HOST = (SH.caps && SH.caps.os) || 'windows';
+const POSIX = HOST !== 'windows';
+const OSN = () => SH.osName || 'Windows';
 
 SH.icons.add({
   reg: '<path d="M4 5.5h7v5H4zM13 5.5h7v5h-7zM4 13.5h7v5H4z"/><path d="M15 15.5h3M16.5 14v3"/>',
@@ -119,6 +124,43 @@ const DB = {
   perf: { ac: 'balanced', dc: 'efficiency', visual: 'auto', gameMode: true, hags: true,
     bg: [{ id: 'spotify', n: 'Spotify', v: 'opt' }, { id: 'whatsapp', n: 'WhatsApp', v: 'always' }, { id: 'xbox', n: 'Xbox', v: 'opt' }, { id: 'photos', n: t('Photos'), v: 'never' }] },
 };
+/* macOS / Linux outside the app: their own sample (engine/optimizer_posix.py's shape) */
+if (POSIX) {
+  const MAC = HOST === 'macos', H = MAC ? '/Users/you' : '/home/you', C = MAC ? H + '/Library/Caches' : H + '/.cache';
+  const row = (name, size, files, status, reason) => ({ name, path: C + '/' + name, short: '~' + C.slice(H.length) + '/' + name, kind: 'dir', size, files, status, reason: reason || '' });
+  DB.clean = [
+    { id: 'user_caches', g: t('System'), label: t('App caches'), size: 1.94e9, files: 21480, def: true, temp: true, keptSize: .61e9, keptCount: 3, paths: ['~' + C.slice(H.length)],
+      desc: MAC ? t('What apps keep in Library > Caches to start faster. Folders used recently or by an open app are kept.') : t('What apps keep in ~/.cache to start faster. Folders used recently or by an open app are kept.'),
+      rows: [row(MAC ? 'com.spotify.client' : 'yarn', 1.12e9, 9120, 'clean'), row(MAC ? 'pip' : 'pip', .52e9, 10400, 'clean'), row(MAC ? 'Homebrew' : 'mesa_shader_cache', .3e9, 1960, 'clean'),
+        row(MAC ? 'com.microsoft.VSCode.ShipIt' : 'vscode-cpptools', .41e9, 820, 'recent', t('Used recently')), row('JetBrains', .2e9, 3100, 'in_use', t('In use by {name}', { name: 'idea' }))] },
+    ...(MAC ? [{ id: 'logs', g: t('System'), label: t('App logs'), size: .18e9, files: 412, def: true, desc: t('Records apps write as they work. Only old ones go.'), paths: ['~/Library/Logs'] },
+      { id: 'crash', g: t('System'), label: t('Crash reports'), size: .04e9, files: 37, def: true, desc: t('Reports of apps that crashed. Only useful for debugging.'), paths: ['~/Library/Logs/DiagnosticReports'] }]
+      : [{ id: 'thumbs', g: t('System'), label: t('Thumbnail cache'), size: .27e9, files: 8120, def: true, desc: t('Your file manager makes them again when you open folders.'), paths: ['~/.cache/thumbnails'] },
+        { id: 'tmp', g: t('System'), label: t('Temporary files'), size: .09e9, files: 230, def: true, temp: true, desc: t('Your own files in /tmp and /var/tmp. Folders used recently or by an open program are kept.'), paths: ['/tmp', '/var/tmp'] },
+        { id: 'flatpak_caches', g: t('Apps'), label: t('Flatpak app caches'), size: .33e9, files: 2900, def: true, temp: true, desc: t('The caches of apps installed from Flathub. Folders used recently or by an open app are kept.'), paths: ['~/.var/app/*/cache'] }]),
+    { id: 'trash', g: t('System'), label: t('Trash'), size: .86e9, files: 64, def: false, desc: t("Things you deleted. Once emptied, they can't be recovered."), paths: [MAC ? '~/.Trash' : '~/.local/share/Trash'] },
+    { id: 'chrome', g: t('Browsers'), label: 'Google Chrome', size: .72e9, files: 5400, def: true, busy: 'Google Chrome', desc: '', paths: [MAC ? '~/Library/Caches/Google/Chrome' : '~/.cache/google-chrome'] },
+    { id: 'firefox', g: t('Browsers'), label: 'Firefox', size: .38e9, files: 3100, def: true, desc: '', paths: [MAC ? '~/Library/Caches/Firefox' : '~/.cache/mozilla/firefox'] },
+    { id: 'discord', g: t('Apps'), label: 'Discord', size: .21e9, files: 940, def: true, desc: '', paths: [MAC ? '~/Library/Application Support/discord/Cache' : '~/.config/discord/Cache'] },
+    { id: 'spotify', g: t('Apps'), label: 'Spotify', size: 1.3e9, files: 410, def: false, desc: '', paths: [MAC ? '~/Library/Caches/com.spotify.client/Data' : '~/.cache/spotify'] },
+  ];
+  const item = (id, name, pub, on, origin, path, extra) => ({ id, ids: [id], onIds: on ? [id] : [], name, pub, on, impact: on ? 'unmeasured' : 'none', origin, path, target: '', hklm: false, missing: false, children: [], count: 0, isrc: '', icon: null, ...extra });
+  DB.startup = MAC ? [
+    item('launchd|user|com.spotify.webhelper', 'Spotify', 'com.spotify.webhelper', true, 'launchd', H + '/Library/LaunchAgents/com.spotify.webhelper.plist', { target: '/Applications/Spotify.app/Contents/MacOS/Spotify' }),
+    item('launchd|user|com.dropbox.DropboxMacUpdate.agent', 'DropboxMacUpdate', 'com.dropbox.DropboxMacUpdate.agent', true, 'launchd', H + '/Library/LaunchAgents/com.dropbox.DropboxMacUpdate.agent.plist'),
+    item('launchd|user|com.google.keystone.agent', 'GoogleSoftwareUpdateAgent', 'com.google.keystone.agent', false, 'launchd', H + '/Library/LaunchAgents/com.google.keystone.agent.plist'),
+    item('launchd|all|com.microsoft.update.agent', 'Microsoft AutoUpdate', 'com.microsoft.update.agent', true, 'launchd', '/Library/LaunchAgents/com.microsoft.update.agent.plist', { locked: true, lockText: t("Starts for every user of this Mac: changing it needs the administrator password. Use the app's own settings.") }),
+    item('launchd|user|com.docker.helper', 'Docker', 'com.docker.helper', true, 'launchd', H + '/Library/LaunchAgents/com.docker.helper.plist', { note: t('Starts only when something asks for it, not at every sign-in.') }),
+  ] : [
+    item('xdg|discord.desktop', 'Discord', '', true, 'autostart', H + '/.config/autostart/discord.desktop', { target: '/usr/bin/discord' }),
+    item('xdg|steam.desktop', 'Steam', '', true, 'autostart', H + '/.config/autostart/steam.desktop', { target: 'steam' }),
+    item('xdg|org.gnome.Software.desktop', 'GNOME Software', '', true, 'autostart', '/etc/xdg/autostart/org.gnome.Software.desktop', { locked: true, lockText: t('Part of your desktop: turning it off could break sound, sign-in or typing.') }),
+    item('xdg|nextcloud.desktop', 'Nextcloud', '', false, 'autostart', H + '/.config/autostart/nextcloud.desktop'),
+    item('unit|syncthing.service', 'syncthing', '', true, 'unit', 'systemctl --user syncthing.service', { note: t('A service of your account: it starts by itself when you sign in.') }),
+    item('unit|pipewire.service', 'pipewire', '', true, 'unit', 'systemctl --user pipewire.service', { locked: true, lockText: t('Part of your desktop: turning it off could break sound, sign-in or typing.') }),
+  ];
+  DB.boots = MAC ? [] : [18.6]; DB.bios = null;
+}
 DB.clean.forEach(c => { c.sel = c.def && !c.busy; });
 DB.startup.forEach(s => s.orig = s.on);
 DB.services.forEach(s => { s.orig = s.start; s.cur = s.start; });
@@ -290,7 +332,7 @@ function publishJunk() { const gbv = DB.clean.filter(c => c.def).reduce((a, c) =
 const API = {
   async analyze(onArea) {
     if (await realP) {
-      const areas = { clean: ['clean'], startup: ['startup', 'boot'], services: ['services'], performance: ['performance'] };
+      const areas = POSIX ? { clean: ['clean'], startup: ['startup', 'boot'] } : { clean: ['clean'], startup: ['startup', 'boot'], services: ['services'], performance: ['performance'] };
       if (regOn()) areas.registry = ['registry'];
       /* an area that could not be read is reported (onArea(id, error)), never drawn from whatever DB still holds */
       const errs = {};
@@ -298,7 +340,7 @@ const API = {
         .then(() => onArea && onArea(a, errs[a]))));
       return errs;
     }
-    for (const a of ['clean', 'startup', 'services', ...(regOn() ? ['registry'] : []), 'performance']) { await wait(520 + Math.random() * 380); (a === 'startup' ? ['startup', 'boot'] : [a]).forEach(x => { ready[x] = true; }); onArea && onArea(a); }
+    for (const a of AREAS.map(x => x.id)) { await wait(520 + Math.random() * 380); (a === 'startup' ? ['startup', 'boot'] : [a]).forEach(x => { ready[x] = true; }); onArea && onArea(a); }
   },
   /* cleans; onCat(c) gets each category once it is done, onStatus(d) the live numbers (deleted, total, freed,
      current, rate, eta) several times a second; ctl.cancel() is filled in so the caller can stop it */
@@ -334,7 +376,7 @@ const API = {
 };
 
 /* ================= helpers ================= */
-const LOAD_TXT = { clean: t('Measuring how much each category takes…'), startup: t('Reading what starts with Windows…'), services: t('Reading services…'), registry: t('Looking for broken registry entries…'), performance: t('Reading Windows settings…'), debloat: t('Reading the installed apps and Windows settings…') };
+const LOAD_TXT = { clean: t('Measuring how much each category takes…'), startup: POSIX ? t('Reading what starts with {os}…', { os: OSN() }) : t('Reading what starts with Windows…'), services: t('Reading services…'), registry: t('Looking for broken registry entries…'), performance: t('Reading Windows settings…'), debloat: t('Reading the installed apps and Windows settings…') };
 const LOAD_AREA = { clean: 'clean', startup: 'startup boot', services: 'services', registry: 'registry', performance: 'performance', debloat: 'dbApps dbTweaks' };
 /* loading state: drawn at once with the shape of the tab (skeleton rows), and a line that follows the engine's progress */
 const skRows = (n, w0 = 28) => `<div class="sk-rows">${Array.from({ length: n }, (_, i) => `<div class="sk-row"><div class="sk a"></div><div class="sk b" style="--w:${w0 + (i * 17) % 32}%"></div><div class="sk c"></div></div>`).join('')}</div>`;
@@ -398,7 +440,7 @@ const POWER = { efficiency: t('Best power efficiency'), balanced: t('Balanced'),
 const POWER_L = { efficiency: t('best power efficiency'), balanced: t('balanced'), best: t('best performance') };
 const servicePending = p => DB.services.filter(s => s[p] && s[p] !== s.cur);
 /* the registry cleaner is opt-in (Settings > General > Registry cleaner): off, nothing about it shows or runs. It is never part of “Optimize everything”. */
-const regOn = () => !!SH.state.settings.registryCleaner;
+const regOn = () => !POSIX && !!SH.state.settings.registryCleaner;
 const regCount = () => regDone ? 0 : DB.registry.reduce((a, g) => a + g.items.length, 0);
 const rendered = {};
 const refresh = tab => { if (rendered[tab]) try { rendered[tab](); } catch (e) { console.error(e); } };
@@ -419,14 +461,14 @@ function projected() {
 }
 const AREAS_ALL = [
   { id: 'clean', n: t('Cleanup'), ic: 'broom', tab: 'clean', txt: () => totalAll() > 1e8 ? t('{size} in {n} categories', { size: gb(totalAll()), n: DB.clean.filter(c => c.size > 0).length }) : t('Nothing to clean'), val: () => totalAll() > 1e8 ? gb(totalAll()) : null, bad: () => totalAll() > 3e9 },
-  { id: 'startup', n: t('Startup'), ic: 'bolt', tab: 'startup', txt: () => { const on = DB.startup.filter(s => s.on).length, rv = reviewStartup(); return rv.length ? t('{on} of {total} start with Windows; {n} high-impact scripts', { on, total: DB.startup.length, n: rv.reduce((a, s) => a + (s.count || 1), 0) }) : t('{on} of {total} start with Windows', { on, total: DB.startup.length }); }, val: () => reviewStartup().length ? t('Review') : null, bad: () => false },
+  { id: 'startup', n: t('Startup'), ic: 'bolt', tab: 'startup', txt: () => { const on = DB.startup.filter(s => s.on).length, rv = reviewStartup(); return rv.length ? t('{on} of {total} start with Windows; {n} high-impact scripts', { on, total: DB.startup.length, n: rv.reduce((a, s) => a + (s.count || 1), 0) }) : POSIX ? t('{on} of {total} start with {os}', { on, total: DB.startup.length, os: OSN() }) : t('{on} of {total} start with Windows', { on, total: DB.startup.length }); }, val: () => reviewStartup().length ? t('Review') : null, bad: () => false },
   { id: 'services', n: t('Services'), ic: 'service', tab: 'services', txt: () => servicePending('bal').length ? t("{n} services you don't use", { n: servicePending('bal').length }) : t('No recommended changes'), val: () => servicePending('bal').length || null, bad: () => false },
   { id: 'registry', n: t('Registry'), ic: 'reg', tab: 'registry', txt: () => regCount() ? t('{n} broken entries', { n: regCount() }) : t('No broken entries'), val: () => regCount() || null, bad: () => false },
   { id: 'performance', n: tc('Performance'), ic: 'optimizer', tab: 'performance', txt: () => t('Power mode when plugged in: {mode}', { mode: POWER_L[DB.perf.ac] }), val: () => DB.perf.ac === 'best' ? null : t('Could be better'), bad: () => false },
 ];
 /* the areas shown now (the registry one only while the cleaner is on); refilled by syncAreas() */
 const AREAS = [];
-const syncAreas = () => { AREAS.length = 0; AREAS.push(...AREAS_ALL.filter(a => a.id !== 'registry' || regOn())); };
+const syncAreas = () => { AREAS.length = 0; AREAS.push(...AREAS_ALL.filter(a => (a.id !== 'registry' || regOn()) && (!POSIX || a.id === 'clean' || a.id === 'startup'))); };
 syncAreas();
 /* val() is null when the area is fine: the label shown is then “Good” */
 const valTxt = a => { const v = a.val(); return v == null ? tc('Good') : v; };
@@ -445,7 +487,7 @@ function ringSVG() {
     ${segs.map((d, i) => `<path d="${d}" class="fg" data-seg="${AREAS[i].id}" style="stroke-dasharray:${L} ${L};stroke-dashoffset:${L}" data-l="${L}"/>`).join('')}
     <circle cx="110" cy="110" r="70" class="core"/></svg><i class="ring-sw" aria-hidden="true"></i>`;
 }
-const ovFoot = () => `<div class="ov-foot"><div class="ov-fi"><span class="faint">${t('Last optimization')}</span><b>${lastRun ? t('Today, just now') : t('Never from StellarHub')}</b></div><div class="ov-fi"><span class="faint">${t('Free space on C:')}</span><b>${SH.fmtInt(freeC() + (lastRun && !REAL ? lastRun.freed / 1e9 : 0))} GB</b></div><div class="ov-fi"><span class="faint">${DB.boots.length ? t('Average boot') : t('BIOS time')}</span><b>${DB.boots.length ? fmt1(bootAvg() - bootSaved()) + ' s' : DB.bios ? fmt1(DB.bios) + ' s' : '—'}</b></div><button class="ov-auto" data-go-auto>${ic('autopilot')}<span><b>${t('Do it automatically every week')}</b>${t('Create a scheduled task')}</span>${ic('chev')}</button></div>`;
+const ovFoot = () => `<div class="ov-foot"><div class="ov-fi"><span class="faint">${t('Last optimization')}</span><b>${lastRun ? t('Today, just now') : t('Never from StellarHub')}</b></div><div class="ov-fi"><span class="faint">${POSIX ? t('Free space') : t('Free space on C:')}</span><b>${SH.fmtInt(freeC() + (lastRun && !REAL ? lastRun.freed / 1e9 : 0))} GB</b></div><div class="ov-fi"><span class="faint">${DB.boots.length || POSIX ? t('Average boot') : t('BIOS time')}</span><b>${DB.boots.length ? fmt1(bootAvg() - bootSaved()) + ' s' : DB.bios ? fmt1(DB.bios) + ' s' : '—'}</b></div>${SH.has('autopilot') ? `<button class="ov-auto" data-go-auto>${ic('autopilot')}<span><b>${t('Do it automatically every week')}</b>${t('Create a scheduled task')}</span>${ic('chev')}</button>` : ''}</div>`;
 const findingsHTML = () => `<h4 class="pan-h">${t('What we found')} <em>${t('just now')}</em></h4><div class="rows">${AREAS.map(a => `<div class="row ov-row" data-area="${a.id}"><span class="ri">${ic(a.ic)}</span><span class="rt"><b>${a.n}</b><span>${esc(a.txt())}</span></span><span class="ov-bar ${tone(a)}"><i style="transform:scaleX(${areaFill(a)})"></i></span><span class="ov-v ${tone(a)}">${valTxt(a)}</span><button class="btn sm ghost" data-tab="${a.tab}">${t('Review')}</button></div>`).join('')}</div>${ovFoot()}`;
 let ovEl = null, ovMode = 'findings', running = false, ovStale = false;
 /* analyzing: the Overview's analysis is running; ovFresh: it ran in this session (until then the Overview shows the last
@@ -509,9 +551,11 @@ function ovIdle(el) {
   }
   SH.rollNumber(sc, '—'); lbl.textContent = t('not analyzed yet');
   $('#optState', el).textContent = t('Not analyzed yet');
-  $('#optSub', el).textContent = t('The analysis measures junk files, startup apps, services and Windows settings. It is read-only; nothing changes.');
+  $('#optSub', el).textContent = POSIX ? t('The analysis measures junk files and what starts with {os}. It is read-only; nothing changes.', { os: OSN() })
+    : t('The analysis measures junk files, startup apps, services and Windows settings. It is read-only; nothing changes.');
   $('#optRight', el).innerHTML = SH.emptyState({ art: 'first', title: t('Analyze your PC to see what can be improved'),
-    text: t('Each area gets a result: cleanup, startup, services and performance. Then “Optimize everything” does what is safe, with a restore point first.'), cls: 'ov-es' })
+    text: POSIX ? t('Each area gets a result: cleanup and startup. Then “Optimize everything” does what is safe.')
+      : t('Each area gets a result: cleanup, startup, services and performance. Then “Optimize everything” does what is safe, with a restore point first.'), cls: 'ov-es' })
     + ovFoot();   /* the weekly scheduled-task card belongs here too, before any analysis */
 }
 function paintRing(el) {
@@ -570,19 +614,21 @@ async function analyze(el, again) {
 }
 function planSteps() {
   const sel = DB.clean.filter(c => c.sel && c.size > 0); const rec = recStartup(); const svc = servicePending('bal');
-  return [
+  const steps = [
     { id: 'restore', t: t('Create a restore point'), d: t("To go back if you don't like something."), admin: true, lock: true, on: true },
-    { id: 'clean', t: t('Clean {size} of unneeded files', { size: gb(sel.reduce((a, c) => a + c.size, 0)) }), d: t('{n} categories: temporary files, caches, dumps and the Recycle Bin.', { n: sel.length }), on: sel.length > 0, dis: !sel.length },
+    { id: 'clean', t: t('Clean {size} of unneeded files', { size: gb(sel.reduce((a, c) => a + c.size, 0)) }), d: POSIX ? t('{n} categories: caches, logs and temporary files.', { n: sel.length }) : t('{n} categories: temporary files, caches, dumps and the Recycle Bin.', { n: sel.length }), on: sel.length > 0, dis: !sel.length },
     { id: 'startup', t: t('Remove {n} apps from startup', { n: rec.length }), d: rec.map(r => r.name).join(', ') || t('Nothing recommended'), on: rec.length > 0, dis: !rec.length },
     { id: 'services', t: t('Services: balanced profile'), d: t("{n} services you don't use are set to manual or disabled.", { n: svc.length }), admin: true, on: svc.length > 0, dis: !svc.length },
     /* on battery the plugged-in mode is written to HKLM (administrator); plugged in, Windows sets it for the user */
     { id: 'power', t: t('Power mode when plugged in: best performance'), d: t('The same setting as Settings > System > Power. Battery mode stays as it is.'), admin: DB.perf.plugged === false, on: DB.perf.ac !== 'best', dis: DB.perf.ac === 'best' },
   ];
+  /* macOS / Linux: no restore point, services or power mode here; cleanup and startup ask for no password */
+  return POSIX ? steps.filter(x => x.id === 'clean' || x.id === 'startup') : steps;
 }
 function showPlan(el) {
   if (running || undoing) return; ovMode = 'plan';
   const steps = planSteps(); const right = $('#optRight', el);
-  swap(right, `<h4 class="pan-h">${t("Here's what will happen")} <em>${state.admin ? t('administrator mode') : t('in normal mode some steps are skipped')}</em></h4>
+  swap(right, `<h4 class="pan-h">${t("Here's what will happen")} <em>${POSIX ? t('nothing asks for your password') : state.admin ? t('administrator mode') : t('in normal mode some steps are skipped')}</em></h4>
     <div class="plan">${steps.map(s => `<div class="pstep${s.dis ? ' dis' : ''}" data-step="${s.id}"><button class="check${s.on && !s.dis ? ' on' : ''}"${s.lock || s.dis ? ' disabled' : ''} aria-label="${esc(s.t)}">${ic('check')}</button>
       <div class="pt"><b>${esc(s.t)}</b><span>${esc(s.d)}</span></div>${s.admin && !state.admin ? `<span class="chip warn">${t('Administrator')}</span>` : ''}${s.lock ? `<span class="chip">${t('Always')}</span>` : ''}</div>`).join('')}</div>
     <div class="plan-acts"><button class="btn pri lg" id="optGo">${ic('play')}${t('Start')}</button><button class="btn ghost" id="optCancel">${t('Cancel')}</button></div>`, () => {
@@ -653,9 +699,9 @@ async function runPlan(el, steps) {
     $$('.res-log .row', right).forEach((r, i) => anim(r, [{ opacity: 0, transform: 'translate3d(0,8px,0)' }, { opacity: 1, transform: 'none' }], { d: 380, delay: 200 + i * 60, e: EASE.spring }));
     $('#optUndo', right).addEventListener('click', e => undo(el, e.currentTarget)); $('#optBack', right).addEventListener('click', () => { ovMode = 'findings'; swap(right, findingsHTML()); });
   });
-  $('#optState', el).textContent = t('Your PC is in good shape'); $('#optSub', el).textContent = t('Changes can be undone from here or with the restore point.');
+  $('#optState', el).textContent = t('Your PC is in good shape'); $('#optSub', el).textContent = POSIX ? t('Changes can be undone from here.') : t('Changes can be undone from here or with the restore point.');
   $('#optAll', el).disabled = false; $('#optRescan', el).hidden = false; running = false;
-  ['clean', 'startup', 'services', 'performance'].forEach(refresh);
+  (POSIX ? ['clean', 'startup'] : ['clean', 'startup', 'services', 'performance']).forEach(refresh);
   /* the score went up: the achievement sound rides on the final toast (one sound for the moment) */
   const kind = score > before.score ? 'achievement' : 'success';
   if (!act.end({ ok: true, summary: t('{size} freed', { size: gb(freed) }), kind })) SH.toast(t('Optimization finished: {size} freed.', { size: gb(freed) }), { kind });
@@ -722,7 +768,7 @@ async function undo(el, btn) {
       if (last.prevAc && last.prevAc !== DB.perf.ac) { try { Object.assign(DB.perf, await eng('perf_set', 'ac', last.prevAc)); } catch (e) { errs.push(t('power mode')); } }
       if (svc) { phase(t('Checking again…')); await load('services', true).catch(() => {}); }
       score = calcScore(); SH.rollNumber($('#optScore', el), score);
-      ['startup', 'services', 'performance'].forEach(refresh); ovMode = 'findings'; swap(right, findingsHTML()); paintRing(el); ok = true;
+      (POSIX ? ['startup'] : ['startup', 'services', 'performance']).forEach(refresh); ovMode = 'findings'; swap(right, findingsHTML()); paintRing(el); ok = true;
       SH.toast(errs.length ? t('Undone, except: {list}.', { list: errs.join(', ') }) : t("Changes undone. Deleted files can't be recovered."));
       SH.logActivity(t('Optimization undone'), { ic: 'restore', go: 'optimizer', tab: 'overview' });
       return;
@@ -738,7 +784,7 @@ async function undo(el, btn) {
     undoing = false; ring.classList.remove('scanning'); all.disabled = false; again.hidden = false;
     if (ok) { st.textContent = score >= 85 ? t('Your PC is in good shape') : t('There is room to improve');
       sub.textContent = score >= 85 ? t('Nothing urgent. Analyze again whenever you like.') : t('“Optimize everything” would get you to about {n} points.', { n: REAL ? projected() : 91 }); }
-    else { st.textContent = t('Your PC is in good shape'); sub.textContent = t('Changes can be undone from here or with the restore point.'); freeBtn(btn); if (back) back.disabled = false; }
+    else { st.textContent = t('Your PC is in good shape'); sub.textContent = POSIX ? t('Changes can be undone from here.') : t('Changes can be undone from here or with the restore point.'); freeBtn(btn); if (back) back.disabled = false; }
   }
 }
 
@@ -788,7 +834,7 @@ function renderClean(el) {
       <div class="cl-bar"><span></span></div>
       <div class="cl-run-s"><span id="clRunF"></span><span id="clRunR"></span><span id="clRunK"></span></div><div class="cl-run-c faint" id="clRunC"></div></div>
     <div class="cl-list">${cols.map(col => `<div class="cl-col">${col.map(g => `<div class="cl-g" data-asm><div class="cl-gh"><button class="check grp" data-ga="${esc(g)}" aria-label="${esc(t('Select all in {group}', { group: g }))}">${ic('check')}</button><span>${esc(g)}</span><em data-g="${esc(g)}"></em></div>${DB.clean.filter(c => c.g === g).map(c => `
-      <div class="cl-it${c.rows && c.id === 'user_temp' ? ' open' : ''}" data-id="${c.id}">
+      <div class="cl-it${c.rows && (c.id === 'user_temp' || c.id === 'user_caches') ? ' open' : ''}" data-id="${c.id}">
         <div class="cl-row"><button class="check" aria-label="${esc(c.label)}">${ic('check')}</button>
           <div class="rt"><b>${esc(c.label)}${c.busy ? ` <span class="chip warn">${tc('Open')}</span>` : ''}${c.admin && !state.admin ? ` <span class="chip">${t('Administrator')}</span>` : ''}</b><span>${esc(c.desc)}</span></div>
           <span class="cl-size"></span><button class="iconbtn cl-x" aria-label="${t('Show details')}">${ic('chevd')}</button></div>
@@ -851,8 +897,8 @@ function renderClean(el) {
     if (!ids.length) return;
     const go = $('#clGo', el);
     /* what can't be undone (emptying the Recycle Bin) needs a second click */
-    if (ids.includes('recycle') && state.settings.confirmDanger !== false && !go.dataset.sure) {
-      go.dataset.sure = '1'; go.innerHTML = `${ic('alert')}${t("Click again: the Recycle Bin can't be recovered")}`;
+    if ((ids.includes('recycle') || (POSIX && ids.includes('trash'))) && state.settings.confirmDanger !== false && !go.dataset.sure) {
+      go.dataset.sure = '1'; go.innerHTML = `${ic('alert')}${POSIX ? t("Click again: the Trash can't be recovered") : t("Click again: the Recycle Bin can't be recovered")}`;
       anim(go, [{ transform: 'translateX(0)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(0)' }], { d: 320, keep: true });
       setTimeout(() => { if (go.dataset.sure) { delete go.dataset.sure; go.innerHTML = `${ic('broom')}${t('Clean selected')}`; } }, 4000); return;
     }
@@ -920,7 +966,13 @@ function renderClean(el) {
 }
 
 /* ================= Startup ================= */
-const ORIGIN = { registry: t('Registry'), folder: t('Startup folder'), store: t('Store app'), task: t('Scheduled task'), service: t('Service') };
+const ORIGIN = { registry: t('Registry'), folder: t('Startup folder'), store: t('Store app'), task: t('Scheduled task'), service: t('Service'),
+  launchd: t('Launch agent'), autostart: t('Autostart'), unit: t('User service') };
+/* the startup texts that name the system */
+const startsTxt = (on, name) => POSIX ? (on ? t('{name} starts with {os}', { name, os: OSN() }) : t('{name} no longer starts with {os}', { name, os: OSN() }))
+  : on ? t('{name} starts with Windows', { name }) : t('{name} no longer starts with Windows', { name });
+const startsToast = (on, name) => POSIX ? (on ? t('{name} starts with {os} again.', { name, os: OSN() }) : t('{name} no longer starts with {os}.', { name, os: OSN() }))
+  : on ? t('{name} starts with Windows again.', { name }) : t('{name} no longer starts with Windows.', { name });
 const IMP_N = { high: tc('High'), medium: tc('Medium'), low: tc('Low'), none: tc('None'), unmeasured: tc('Not measured') };
 /* the impact inside a sentence (“Heaviest: … high impact”) */
 const IMP_L = { high: t('high impact'), medium: t('medium impact'), low: t('low impact'), none: t('no impact'), unmeasured: t('impact not measured') };
@@ -965,21 +1017,22 @@ function renderStartup(el) {
     imp: { get: s => IMP_R[s.impact], type: 'num' }, src: { get: s => ORIGIN[s.origin] } }, { key: 'optimizer.startup', onChange: () => draw(false) });
   el.innerHTML = `<div class="st">
     <div class="st-top">
-      <div class="pan st-sum" data-asm><h4>${t('Start with Windows')} <em>${t('same as in Task Manager')}</em></h4>
-        <div class="st-nums"><div><b class="big" id="stOn">0</b><span class="muted">${t('enabled')}</span></div><div><b class="big st-off" id="stOff">0</b><span class="muted">${t('disabled')}</span></div><div><b class="big" id="stBios">${DB.bios == null ? '—' : 0}</b><span class="muted">${t('s of BIOS')}</span></div></div>
+      <div class="pan st-sum" data-asm><h4>${POSIX ? t('Start with {os}', { os: OSN() }) : t('Start with Windows')} <em>${POSIX ? t('when you sign in') : t('same as in Task Manager')}</em></h4>
+        <div class="st-nums"><div><b class="big" id="stOn">0</b><span class="muted">${t('enabled')}</span></div><div><b class="big st-off" id="stOff">0</b><span class="muted">${t('disabled')}</span></div>${POSIX ? '' : `<div><b class="big" id="stBios">${DB.bios == null ? '—' : 0}</b><span class="muted">${t('s of BIOS')}</span></div>`}</div>
         <div class="st-heavy" id="stHeavy"></div>
-        <p class="faint st-note">${REAL && !DB.measured ? t("Windows measures the impact on every boot, but only lets you read it in administrator mode: that's why it says “not measured”.") : t('Windows measures the impact on every boot. Disabled items show “none” because they never start.')}</p></div>
-      <div class="pan st-chart" data-asm><h4>${t('Until the desktop appears')} <em>${DB.boots.length ? t('last {n} boots', { n: DB.boots.length }) : t('no data')}</em></h4>
+        <p class="faint st-note">${POSIX ? t("{os} doesn't measure how much each one slows the start, so it says “not measured”.", { os: OSN() }) : REAL && !DB.measured ? t("Windows measures the impact on every boot, but only lets you read it in administrator mode: that's why it says “not measured”.") : t('Windows measures the impact on every boot. Disabled items show “none” because they never start.')}</p></div>
+      <div class="pan st-chart" data-asm><h4>${t('Until the desktop appears')} <em>${DB.boots.length ? POSIX ? t('last start') : t('last {n} boots', { n: DB.boots.length }) : t('no data')}</em></h4>
         ${DB.boots.length ? `<div class="st-cw"><div class="st-hd"><div><span class="muted">${t('Average')}</span><div><b class="big" id="stNow">0</b><small class="muted"> s</small></div></div>
           <div><span class="muted">${t('With your changes')}</span><div><b class="big st-new" id="stNew">0</b><small class="muted"> s</small></div></div><span class="st-hint" id="stHint"></span></div>
         <div class="st-bars">${DB.boots.map((b, i) => `<div class="sb"><span style="--h:${bh(b)};--i:${i}"></span><em>${REAL ? '' : DAYS[i]}</em><i>${fmt1(b)}</i></div>`).join('')}<div class="sb est"><span id="stEst" style="--i:7"></span><em>${t('after')}</em><i id="stEstV"></i></div></div></div>`
+        : POSIX ? `<div class="st-nob">${ic('clock')}<div><b>${t("{os} doesn't say how long each start takes", { os: OSN() })}</b><span>${t('The list below is still everything that starts when you sign in.')}</span></div></div>`
         : `<div class="st-nob">${ic('shield')}<div><b>${t('Windows records how long each boot takes')}</b><span>${t('But it only lets you read it in administrator mode. Turn it on to see your latest boots and the estimate with your changes here.')}</span></div>${state.admin ? '' : `<button class="btn sec sm" id="stAdm">${t('Turn on')}</button>`}</div>`}</div>
     </div>
     <div class="pan st-tbl" data-asm>
       <div class="st-th"><h4>${t('Startup programs')} <em id="stCount"></em></h4>
         <label class="field st-q">${ic('search')}<input id="stQ" placeholder="${t('Search by name or publisher')}" autocomplete="off" spellcheck="false"></label>
         <div class="seg" id="stF"><span class="ind"></span><button data-v="all" class="on">${t('All')}</button><button data-v="on">${t('Enabled')}</button><button data-v="off">${t('Disabled')}</button></div>
-        <button class="btn ghost sm" id="stTm">${ic('external')}${t('Open in Task Manager')}</button></div>
+        <button class="btn ghost sm" id="stTm">${ic('external')}${HOST === 'macos' ? t('Open Login Items') : POSIX ? t('Open the autostart folder') : t('Open in Task Manager')}</button></div>
       <div class="st-cols">${srt.th('name', t('Name'))}${srt.th('pub', t('Publisher'))}${srt.th('on', t('Status'))}${srt.th('imp', t('Impact'))}${srt.th('src', t('Source'))}<span></span></div>
       <div class="st-rows" id="stList"></div></div></div>`;
   const list = $('#stList', el);
@@ -991,10 +1044,10 @@ function renderStartup(el) {
         <span class="st-or">${ORIGIN[s.origin]}</span>
         <button class="toggle${s.on ? ' on' : ''}" aria-label="${esc(s.name)}"><i></i></button></div>
       <div class="st-det"><div><div class="st-det-in">${s.note ? `<p>${esc(s.note)}</p>` : ''}
-        <div class="st-path">${ic(s.origin === 'store' ? 'store' : s.origin === 'folder' ? 'folder' : 'reg')}<span>${esc(s.path)}</span></div>
+        <div class="st-path">${ic(s.origin === 'store' ? 'store' : s.origin === 'folder' || s.origin === 'autostart' || s.origin === 'launchd' ? 'folder' : s.origin === 'unit' ? 'service' : 'reg')}<span>${esc(s.path)}</span></div>
         ${s.target ? `<div class="st-path">${ic('file')}<span>${esc(s.target)}</span></div>` : ''}
         ${(s.children || []).map(c => `<div class="st-path sub">${ic('file')}<span>${esc(c)}</span></div>`).join('')}
-        <button class="btn ghost sm st-loc">${ic('folder')}${t('Open location')}</button></div></div></div></div>`;
+        ${s.origin === 'unit' ? '' : `<button class="btn ghost sm st-loc">${ic('folder')}${t('Open location')}</button>`}</div></div></div></div>`;
   const items = () => srt.sort(DB.startup.filter(s => (filter === 'all' || (filter === 'on' ? s.on : !s.on)) && (!q || (s.name + ' ' + s.pub).toLowerCase().includes(q)))
     .sort((a, b) => (b.on - a.on) || (IMP_O[a.impact] - IMP_O[b.impact]) || a.name.localeCompare(b.name, 'en')));
   const draw = anims => {
@@ -1017,7 +1070,7 @@ function renderStartup(el) {
   const flipping = new Set();
   list.addEventListener('click', e => {
     const row = e.target.closest('.st-it'); if (!row) return; const s = DB.startup.find(x => x.id === row.dataset.id);
-    if (e.target.closest('.st-loc')) { if (REAL) eng('open_location', s.target).then(ok => { if (!ok) SH.toast(t('That location no longer exists.')); }).catch(() => {}); else SH.toast(t('Opening the location works inside the app.')); return; }
+    if (e.target.closest('.st-loc')) { if (REAL) eng('open_location', POSIX ? s.path : s.target).then(ok => { if (!ok) SH.toast(t('That location no longer exists.')); }).catch(() => {}); else SH.toast(t('Opening the location works inside the app.')); return; }
     const tg = e.target.closest('.toggle');
     if (!tg) { if (e.target.closest('.st-r')) { row.classList.toggle('open'); open.has(s.id) ? open.delete(s.id) : open.add(s.id); } return; }
     if ((s.origin === 'service' || s.hklm || s.path.startsWith('HKLM')) && !state.admin && !SH.requireAdmin(t('to change what starts for all users.'), { resume: { action: 'optimizer.startup', args: { id: s.id, on: !s.on } } })) return;
@@ -1032,14 +1085,14 @@ function renderStartup(el) {
     };
     flip(!s.on).then(ok => {
       if (!ok) return;
-      if (REAL) SH.logActivity(s.on ? t('{name} starts with Windows', { name: s.name }) : t('{name} no longer starts with Windows', { name: s.name }), { ic: 'bolt', go: 'optimizer', tab: 'startup' });
-      SH.toast(s.on ? t('{name} starts with Windows again.', { name: s.name }) : t('{name} no longer starts with Windows.', { name: s.name }), { action: { label: t('Undo'), sound: 'undo', run: () => flip(!s.on) } });
+      if (REAL) SH.logActivity(startsTxt(s.on, s.name), { ic: 'bolt', go: 'optimizer', tab: 'startup' });
+      SH.toast(startsToast(s.on, s.name), { action: { label: t('Undo'), sound: 'undo', run: () => flip(!s.on) } });
     });
   });
   const adm = $('#stAdm', el); if (adm) adm.addEventListener('click', () => SH.requireAdmin(t('to read the boot times Windows records.')));
   $('#stQ', el).addEventListener('input', e => { q = e.target.value.trim().toLowerCase(); draw(false); });
   $('#stF', el).addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.classList.contains('on')) return; $$('#stF button', el).forEach(x => x.classList.toggle('on', x === b)); SH.placeSeg($('#stF', el)); filter = b.dataset.v; draw(true); });
-  $('#stTm', el).addEventListener('click', () => { if (REAL) eng('open_startup_page').catch(() => {}); else SH.toast(t('Open Task Manager from inside the app.')); });
+  $('#stTm', el).addEventListener('click', () => { if (REAL) eng('open_startup_page').catch(() => {}); else SH.toast(POSIX ? t('This works inside the app.') : t('Open Task Manager from inside the app.')); });
   requestAnimationFrame(() => SH.placeSeg($('#stF', el), true));
   rendered.startup = () => { draw(false); upd(); };
 }
@@ -1624,7 +1677,7 @@ function renderDebloat(el, ctx) {
     const adminTw = tws.filter(x => x.admin);
     const step = (n, title, sub, body = '') => `<div class="db-step"><span class="db-sn">${n}</span><div class="db-sb"><b>${title}</b><span>${sub}</span>${body}</div></div>`;
     let n = 0;
-    ov.innerHTML = `<div class="pan db-pv"><h4 class="pan-h">${t("Here's exactly what will change")} <em>${state.admin ? t('administrator mode') : t('in normal mode some steps are skipped')}</em></h4>
+    ov.innerHTML = `<div class="pan db-pv"><h4 class="pan-h">${t("Here's exactly what will change")} <em>${POSIX ? t('nothing asks for your password') : state.admin ? t('administrator mode') : t('in normal mode some steps are skipped')}</em></h4>
       <div class="db-pv-b">
         ${step(++n, t('Create a restore point'), state.admin ? t('To go back to how Windows is now, if you ever need to.') : t('Needs administrator mode, so it will be skipped. Every change below still has its own undo.'))}
         ${apps.length ? step(++n, apps.length === 1 ? t('Remove {n} app', { n: apps.length }) : t('Remove {n} apps', { n: apps.length }), deprov ? t('For you and for new users of this PC.') : t('Only for your user. Other users and new users keep them.'),
@@ -1727,12 +1780,14 @@ const NEED = { clean: ['clean'], startup: ['startup', 'boot'], services: ['servi
    user presses Analyze (on the tab, or on the Overview, which measures them all). Startup and Services can show their
    last result from the cache, marked with its age; cleanup sizes and the registry list are never shown stale.
    Settings > General > "Analyze automatically when opening a module" brings back the reading on entry. */
-const AN_TABS = ['clean', 'startup', 'services', 'registry'];
+const AN_TABS = POSIX ? ['clean', 'startup'] : ['clean', 'startup', 'services', 'registry'];
 const tabEls = {}, tabBusy = {};          /* tab -> { el, ctx, fn, state: 'fresh' | 'cache' | 'busy' | 'idle' } */
 const fresh = tab => NEED[tab].every(a => ready[a] === true);
 const AN_TXT = {
-  clean: () => t('Analyze measures temporary files, caches, dumps and the Recycle Bin. Nothing is deleted until you choose what to clean.'),
-  startup: () => t('Analyze reads the apps that start with Windows and how much each one slows the start. Nothing changes.'),
+  clean: () => POSIX ? t('Analyze measures caches, logs, temporary files and the Trash. Nothing is deleted until you choose what to clean.')
+    : t('Analyze measures temporary files, caches, dumps and the Recycle Bin. Nothing is deleted until you choose what to clean.'),
+  startup: () => POSIX ? t('Analyze reads what starts when you sign in to {os}. Nothing changes.', { os: OSN() })
+    : t('Analyze reads the apps that start with Windows and how much each one slows the start. Nothing changes.'),
   services: () => t('Analyze reads the Windows services and which ones you could set to manual. Nothing changes.'),
   registry: () => t('Analyze looks for entries that point to programs and files that are gone. Nothing is fixed until you choose to.'),
 };
@@ -1852,7 +1907,8 @@ SH.module({
 });
 SH.actions.add([
   { t: t('Optimize everything'), go: 'optimizer', tab: 'overview', ic: 'sparkle' },
-  { t: t('Empty the Recycle Bin and temporary files'), go: 'optimizer', tab: 'clean', ic: 'broom' },
+  { t: t('Choose what starts with you'), go: 'optimizer', tab: 'startup', ic: 'bolt' },
+  { t: POSIX ? t('Empty the Trash and caches') : t('Empty the Recycle Bin and temporary files'), go: 'optimizer', tab: 'clean', ic: 'broom' },
   { t: t("Turn off services I don't use"), go: 'optimizer', tab: 'services', ic: 'service' },
   { t: t('Fix broken registry entries'), go: 'optimizer', tab: 'registry', ic: 'reg', when: regOn },
   { t: t('Check Windows files (SFC)'), go: 'optimizer', tab: 'repair', ic: 'shield' },

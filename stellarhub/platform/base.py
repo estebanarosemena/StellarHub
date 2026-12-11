@@ -547,11 +547,51 @@ class selfupdate:
         kept it or the user cancelled."""
 
 
+# ------------------------------------------------------------------------------------- cleaner (4.3.0)
+class cleaner:
+    """Super Optimizer > Cleanup on macOS and Linux: a closed list of folders per system (macos/cleaner.py,
+    linux/cleaner.py), the rules and the work in posix/clean.py (Windows' are engine/removal/cleaner.py). Results have
+    the shape of Windows' cleaner.scan / cleaner.clean."""
+
+    @posix_only
+    def categories():
+        """{id: category}: label, group, roots / globs, temp, mine, trash, process, default, desc, skipNames, refused."""
+
+    @posix_only
+    def scan(days=7, exclude=(), on_item=None):
+        """Measures every category (read-only): [{id, label, group, desc, size, count, default, needs_admin, busy,
+        process, rows?, rest?, keptSize?, keptCount?, skipped?, skipReason?}]; on_item(item) as each one is done."""
+
+    @posix_only
+    def clean(ids, days=7, exclude=(), cancel=None, on_progress=None):
+        """Cleans those categories: {freed, deleted, skipped, cancelled, per: {id: bytes}, partial: [ids]}."""
+
+
+# ---------------------------------------------------------------------------------- startitems (4.3.0)
+class startitems:
+    """Super Optimizer > Startup on macOS (launch agents) and Linux (autostart entries, the user's systemd services);
+    Windows' is engine/optimizer.py. Every change is reversible and asks for no password."""
+
+    @posix_only
+    def list_items(job=None):
+        """{"items": [rows of Windows' startup_list shape: id, ids, onIds, name, pub, on, impact, origin, path,
+        target, hklm, missing, children, count, isrc, icon, note?, locked?, lockText?], "measured": False}."""
+
+    @posix_only
+    def set_enabled(ids, enabled):
+        """Turns those items on or off: {"ok": True, "changed": [ids]} or {"ok": False, "error", "changed"}. Every id
+        is checked before anything changes."""
+
+    @posix_only
+    def settings_page():
+        """Opens the system's own page for what starts at sign-in (macOS Login Items; Linux the autostart folder)."""
+
+
 # -------------------------------------------------------------------------------------------- for the tests
 SPEC = {"paths": paths, "instance": instance, "shell": shell, "window": window, "tray": tray,
         "autostart": autostart, "hwinfo": hwinfo, "sensors": sensors, "fs": fs, "benchio": benchio,
         "packages": packages,
-        "selfupdate": selfupdate}
+        "selfupdate": selfupdate, "cleaner": cleaner, "startitems": startitems}
 
 
 def signatures(name, os=None):

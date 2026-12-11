@@ -491,5 +491,6 @@
   "Closing the window hides it; StellarHub keeps running in the menu bar. To quit: click its icon > Quit.": "Cerrar la ventana la oculta; StellarHub sigue funcionando en la barra de menús. Para salir: clic en su icono > Salir.",
   "Closing the window hides it; StellarHub keeps running in the tray. To quit: open its menu > Quit.": "Cerrar la ventana la oculta; StellarHub sigue funcionando en la bandeja del sistema. Para salir: abre su menú > Salir.",
   "Storage Checker and Program Updater check the PC as soon as you open them. Off: they show the last results and wait for you to press Analyze.": "Analizador de almacenamiento y Actualizador de programas revisan el PC nada más abrirlos. Desactivado: muestran los últimos resultados y esperan a que pulses Analizar.",
-  "Python, pywebview and {engine}; three.js for the 3D model; Unbounded and Onest fonts.": "Python, pywebview y {engine}; three.js para el modelo 3D; fuentes Unbounded y Onest."
+  "Python, pywebview and {engine}; three.js for the 3D model; Unbounded and Onest fonts.": "Python, pywebview y {engine}; three.js para el modelo 3D; fuentes Unbounded y Onest.",
+  "Clean caches and junk files and choose what starts with you. Every change can be undone.": "Limpia cachés y archivos basura y elige qué se inicia contigo. Cada cambio se puede deshacer."
 }

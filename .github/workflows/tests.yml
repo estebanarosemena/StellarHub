@@ -184,8 +184,25 @@ jobs:
           STELLARHUB_PKG_LIVE: '1'
         run: python -m unittest -v tests.test_hangar_live < /dev/null
 
+      # Super Optimizer's Cleanup and Startup (4.3.0, tests/test_optimizer_posix_live.py) for real: an old entry in the
+      # user's cache folder goes, a recent one and one a running program uses stay; a test launch agent (macOS), a
+      # system autostart entry and a user systemd service (Linux; lingering gives the runner's user its systemd) are
+      # turned off and on again. Inside the runner only.
+      - name: Super Optimizer with the real system
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        env:
+          STELLARHUB_OPT_LIVE: '1'
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo loginctl enable-linger "$USER" || true
+            export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+            for i in 1 2 3 4 5 6 7 8 9 10; do [ -S "$XDG_RUNTIME_DIR/bus" ] && break; sleep 1; done
+          fi
+          python -m unittest -v tests.test_optimizer_posix_live < /dev/null
+
       # The app itself starts with its window (tools/smoke_start.py, STELLARHUB_SMOKE): the page reaches ui_ready, SH.inApp,
-      # the dock is exactly home, monitor, updater, hangar, storage, benchmark, tester, the six engine calls of the start answer ok from
+      # the dock is exactly home, monitor, updater, hangar, storage, optimizer, benchmark, tester, the six engine calls of the start answer ok from
       # the page, telemetry has numeric cpu/ram/ramTotal, and the app quits by itself. Linux: Qt (PySide6/QtWebEngine)
       # under Xvfb, with the libraries Qt's xcb plugin and Chromium need; Chromium's sandbox (it wants user namespaces,
       # which the runner's AppArmor refuses) is turned off for CI only. macOS: cocoa (WKWebView) on the runner's own

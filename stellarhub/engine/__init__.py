@@ -14,6 +14,9 @@ allowed, as always.
 import importlib
 
 _cache = {}
+# 4.3.0: an engine module that is Windows code through and through has a file of its own for macOS and Linux, with the
+# same functions; the interface keeps calling it by its usual name
+POSIX_ENGINE = {"optimizer": "optimizer_posix"}
 
 
 def module(name):
@@ -23,7 +26,8 @@ def module(name):
         from ..platform import NotAvailable, caps
         if not caps.module_allowed(name):
             raise NotAvailable(name)
-        _cache[name] = importlib.import_module(f"{__name__}.{name}")
+        real = POSIX_ENGINE.get(name, name) if caps.OS != "windows" else name
+        _cache[name] = importlib.import_module(f"{__name__}.{real}")
     return _cache[name]
 
 

@@ -491,5 +491,6 @@
   "Closing the window hides it; StellarHub keeps running in the menu bar. To quit: click its icon > Quit.": "Đóng cửa sổ chỉ ẩn nó đi; StellarHub vẫn chạy trên thanh menu. Muốn thoát hẳn: nhấp biểu tượng của nó > Thoát.",
   "Closing the window hides it; StellarHub keeps running in the tray. To quit: open its menu > Quit.": "Đóng cửa sổ chỉ ẩn nó đi; StellarHub vẫn chạy trong khay hệ thống. Muốn thoát hẳn: mở menu của nó > Thoát.",
   "Storage Checker and Program Updater check the PC as soon as you open them. Off: they show the last results and wait for you to press Analyze.": "Phân tích dung lượng và Cập nhật chương trình kiểm tra máy ngay khi bạn mở chúng. Tắt đi: chúng hiện kết quả lần trước và chờ bạn bấm Phân tích.",
-  "Python, pywebview and {engine}; three.js for the 3D model; Unbounded and Onest fonts.": "Python, pywebview và {engine}; three.js cho mô hình 3D; font Unbounded và Onest."
+  "Python, pywebview and {engine}; three.js for the 3D model; Unbounded and Onest fonts.": "Python, pywebview và {engine}; three.js cho mô hình 3D; font Unbounded và Onest.",
+  "Clean caches and junk files and choose what starts with you. Every change can be undone.": "Dọn bộ nhớ đệm và tệp rác, chọn những gì khởi động cùng bạn. Mọi thay đổi đều có thể hoàn tác."
 }
