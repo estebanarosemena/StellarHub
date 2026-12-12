@@ -224,8 +224,17 @@ jobs:
           fi
           python -m unittest -v tests.test_remover_posix_live < /dev/null
 
+      # Scheduled Tasks (4.3.0): every detector answers on the real system, the editor's "not available" list, and a
+      # routine really runs (a shell command, a cleanup of the test user's caches, the quarantine), inside the runner.
+      - name: Scheduled Tasks with the real system
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        env:
+          STELLARHUB_AUTOPILOT_LIVE: '1'
+        run: python -m unittest -v tests.test_autopilot_posix_live < /dev/null
+
       # The app itself starts with its window (tools/smoke_start.py, STELLARHUB_SMOKE): the page reaches ui_ready, SH.inApp,
-      # the dock is exactly home, monitor, remover, updater, hangar, storage, optimizer, privacy, benchmark, tester, the six engine calls of the start answer ok from
+      # the dock is exactly home, monitor, remover, updater, hangar, storage, optimizer, privacy, benchmark, tester, autopilot, the six engine calls of the start answer ok from
       # the page, telemetry has numeric cpu/ram/ramTotal, and the app quits by itself. Linux: Qt (PySide6/QtWebEngine)
       # under Xvfb, with the libraries Qt's xcb plugin and Chromium need; Chromium's sandbox (it wants user namespaces,
       # which the runner's AppArmor refuses) is turned off for CI only. macOS: cocoa (WKWebView) on the runner's own

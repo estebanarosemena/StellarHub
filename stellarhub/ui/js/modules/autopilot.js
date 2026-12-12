@@ -1,4 +1,4 @@
-/* StellarHub · Autopilot: automatic maintenance routines.
+/* StellarHub · Autopilot: automatic maintenance routines (Windows, macOS and Linux since 4.3.0).
    Starts empty. Each routine = When (triggers) → Only if (conditions) → What it does (actions in order) → Afterwards → Notifications.
    Saved in the settings (autopilotRoutines, autopilotNotify). Inside the app the engine (stellarhub/engine/autopilot.py)
    runs them for real in the background, also while the window is hidden in the tray: real triggers and conditions,
@@ -10,6 +10,13 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 let REAL = false;                        // true inside the app: the Python engine runs everything
 let NA = { t: {}, c: {}, a: {} };        // what this PC/version can't do, with the reason (from the engine)
 let engLog = null; const seenLog = new Set();
+/* 4.3.0: macOS and Linux. The same engine runs the routines there; what is Windows' own (drivers, the Store,
+   Defender, restore points, SFC, power plans, Game Mode, muting, restart and shut down, administrator mode) is not
+   offered, and what a desktop can't detect comes from the engine as "not available" (NA). */
+const HOST = (SH.caps && SH.caps.os) || 'windows';
+const POSIX = HOST !== 'windows', MAC = HOST === 'macos';
+const OSN = () => SH.osName || 'Windows';
+const WIN_ONLY = { t: ['shutdown', 'newDrivers'], c: ['admin'], a: ['drvScan', 'drvInstall', 'drvBackup', 'store', 'defender', 'restore', 'sfc', 'net', 'explorer', 'plan', 'game', 'mute'] };
 SH.icons.add({
   drag: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/>',
   up: '<path d="m6 15 6-6 6 6"/>', down: '<path d="m6 9 6 6 6-6"/>',
@@ -78,25 +85,33 @@ function pastDay(d) {
   return diff === 0 ? tr('Today') : diff === 1 ? tr('Yesterday') : cap(diff < 7 ? DAYN[(d.getDay() + 6) % 7] : fmtMD(d));
 }
 const hm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const opensWith = () => POSIX ? tr('Opens with {os}', { os: OSN() }) : tr('Opens with Windows');
 
 /* ================= catalogs =================
    Saved routines hold only ids and option values (k, p); names, option labels and descriptions are translated here.
    Group names are English ids (also used by openGroups) and are translated when shown. */
-const APPS = ['Steam', 'Epic Games', 'FL Studio', 'Brave', 'Discord', 'OBS Studio', 'Medal', 'Spotify', 'OneDrive', 'Any game'];
+const APPS = POSIX ? ['Steam', 'Epic Games', 'Brave', 'Chrome', 'Firefox', 'Discord', 'OBS Studio', 'Spotify', 'Zoom', 'Slack', ...(MAC ? ['OneDrive'] : [])]
+  : ['Steam', 'Epic Games', 'FL Studio', 'Brave', 'Discord', 'OBS Studio', 'Medal', 'Spotify', 'OneDrive', 'Any game'];
+const APP0 = POSIX ? 'Spotify' : 'OneDrive', APP_DEF = POSIX ? 'Spotify' : 'FL Studio';
 const appName = a => tr(a);               // only "Any game" has a translation; the rest are product names
 const APPS_O = APPS.map(a => [a, appName(a)]);
-const CLEAN = ['Windows temporary files', 'User temporary files', 'Browser caches', 'Thumbnails', 'Crash dumps', 'Windows Update leftovers', 'Delivery Optimization', 'Shader caches', 'Old logs', 'Program leftovers'];
+/* macOS / Linux: the categories their cleaner has (the engine maps them: CLEAN_MAP_POSIX) */
+const CLEAN_POSIX = MAC ? ['App caches', 'Browser caches', 'Logs and crash reports', 'App data caches', 'Developer caches']
+  : ['App caches', 'Temporary files', 'Thumbnails', 'Browser caches', 'App data caches'];
+const CLEAN = POSIX ? CLEAN_POSIX : ['Windows temporary files', 'User temporary files', 'Browser caches', 'Thumbnails', 'Crash dumps', 'Windows Update leftovers', 'Delivery Optimization', 'Shader caches', 'Old logs', 'Program leftovers'];
 const CLEAN_O = CLEAN.map(c => [c, tr(c)]);   // the English names are the saved values (the engine maps them)
 /* option values saved by older Spanish builds → current values */
 const OLD_OPT = { 'Cualquier juego': 'Any game', 'Temporales de Windows': CLEAN[0], 'Temporales del usuario': CLEAN[1], 'Cachés de navegadores': CLEAN[2], 'Miniaturas': CLEAN[3], 'Volcados de errores': CLEAN[4], 'Restos de Windows Update': CLEAN[5], 'Optimización de distribución': CLEAN[6], 'Cachés de sombreadores': CLEAN[7], 'Registros antiguos': CLEAN[8], 'Restos de programas': CLEAN[9] };
 /* drives offered in the pickers: this PC's real ones inside the app (storage engine), C: and D: in the design preview */
-const DRIVES = [['C:', 'C:'], ['D:', 'D:']];
+const DRIVES = POSIX ? [['/', '/']] : [['C:', 'C:'], ['D:', 'D:']];
+const DRV0 = POSIX ? '/' : 'C:';
+const drvKey = d => POSIX ? (d.root || d.letter) : d.letter;      /* macOS / Linux: the mount point is what is saved */
 let drivesReal = false;
 function loadDrives() {
   SH.engine('storage', 'drives').then(list => {
     if (!Array.isArray(list) || !list.length) return;
-    DRIVES.splice(0, DRIVES.length, ...list.map(d => [d.letter, d.label ? `${d.letter} ${d.label}` : d.letter])); drivesReal = true;
-    if (rEl && rEl.isConnected && $$('select.pi', rEl).some(s => /^[A-Z]:$/.test(s.value))) drawStage(0);
+    DRIVES.splice(0, DRIVES.length, ...list.map(d => [drvKey(d), d.label ? `${drvKey(d)} ${d.label}` : drvKey(d)])); drivesReal = true;
+    if (rEl && rEl.isConnected && $$('select.pi', rEl).some(s => POSIX ? s.value.startsWith('/') : /^[A-Z]:$/.test(s.value))) drawStage(0);
   }).catch(() => {});
 }
 const opts = o => o.map(x => Array.isArray(x) ? x : [x, x]);
@@ -118,7 +133,8 @@ const TRIG = [
         : tr('on the last {weekday} of every month at {time}', { weekday: DAYN[+p.weekday], time: p.time }) },
   ]],
   ['Session and system', [
-    { k: 'boot', t: tr('When Windows starts'), ic: 'power', p: { delay: num(2, 0, 30, 'min', tr('Wait')) }, say: p => +p.delay ? tr('when Windows starts (after {n} min)', { n: p.delay }) : tr('when Windows starts') },
+    { k: 'boot', t: POSIX ? tr('When the computer starts') : tr('When Windows starts'), ic: 'power', p: { delay: num(2, 0, 30, 'min', tr('Wait')) },
+      say: p => POSIX ? (+p.delay ? tr('when the computer starts (after {n} min)', { n: p.delay }) : tr('when the computer starts')) : +p.delay ? tr('when Windows starts (after {n} min)', { n: p.delay }) : tr('when Windows starts') },
     { k: 'login', t: tr('When you sign in'), ic: 'user', say: () => tr('when you sign in') },
     { k: 'lock', t: tr('When you lock the PC'), ic: 'lock', say: () => tr('when you lock the PC') },
     { k: 'unlock', t: tr('When you unlock the PC'), ic: 'lock', say: () => tr('when you unlock the PC') },
@@ -131,7 +147,7 @@ const TRIG = [
     { k: 'batteryBelow', t: tr('Battery below a level'), ic: 'battery', p: { pct: num(20, 5, 95, '%', tr('Below'), 5) }, say: p => tr('when the battery drops below {pct}%', { pct: p.pct }) },
   ]],
   ['Drives and files', [
-    { k: 'diskBelow', t: tr('Low free space on a drive'), ic: 'ssd', p: { drive: { type: 'select', def: 'C:', opts: DRIVES, label: tr('Drive') }, gb: num(50, 5, 500, 'GB', tr('with less than'), 5) }, say: p => tr('when {drive} has less than {gb} GB free', { drive: p.drive, gb: p.gb }) },
+    { k: 'diskBelow', t: tr('Low free space on a drive'), ic: 'ssd', p: { drive: { type: 'select', def: DRV0, opts: DRIVES, label: tr('Drive') }, gb: num(50, 5, 500, 'GB', tr('with less than'), 5) }, say: p => tr('when {drive} has less than {gb} GB free', { drive: p.drive, gb: p.gb }) },
     { k: 'download', t: tr('When a download finishes'), ic: 'download', p: { folder: { type: 'text', def: 'Downloads', label: tr('In the folder'), ph: 'Downloads' } }, say: p => tr('when a download finishes in {folder}', { folder: p.folder || tr('a folder') }) },
   ]],
   ['New versions', [
@@ -172,12 +188,12 @@ const COND = [
   ]],
   ['Space', [
     { k: 'junk', t: tr('Plenty of junk'), ic: 'broom', p: { gb: num(5, 1, 100, 'GB', tr('At least')) }, say: p => tr('there are {gb} GB of junk or more', { gb: p.gb }) },
-    { k: 'diskFree', t: tr('Running low on space'), ic: 'ssd', p: { drive: { type: 'select', def: 'C:', opts: DRIVES, label: tr('Drive') }, gb: num(100, 5, 900, 'GB', tr('with less than'), 5) }, say: p => tr('{drive} has less than {gb} GB free', { drive: p.drive, gb: p.gb }) },
+    { k: 'diskFree', t: tr('Running low on space'), ic: 'ssd', p: { drive: { type: 'select', def: DRV0, opts: DRIVES, label: tr('Drive') }, gb: num(100, 5, 900, 'GB', tr('with less than'), 5) }, say: p => tr('{drive} has less than {gb} GB free', { drive: p.drive, gb: p.gb }) },
   ]],
   ['System', [
     { k: 'admin', t: tr('Administrator rights available'), ic: 'shield', say: () => tr('StellarHub is in administrator mode') },
     { k: 'notSince', t: tr('Hasn’t run recently'), ic: 'restore', p: { hours: num(24, 1, 720, 'h', tr('In the last')) }, say: p => tr('it hasn’t run in the last {hours} h', { hours: p.hours }) },
-    { k: 'app', t: tr('An app is open or closed'), ic: 'grid', p: { app: { type: 'select', def: 'FL Studio', opts: APPS_O }, st: { type: 'select', def: 'closed', opts: [['closed', tr('is closed')], ['open', tr('is open')]] } },
+    { k: 'app', t: tr('An app is open or closed'), ic: 'grid', p: { app: { type: 'select', def: APP_DEF, opts: APPS_O }, st: { type: 'select', def: 'closed', opts: [['closed', tr('is closed')], ['open', tr('is open')]] } },
       say: p => p.st === 'open' ? tr('{app} is open', { app: appName(p.app) }) : tr('{app} is closed', { app: appName(p.app) }) },
   ]],
 ];
@@ -185,9 +201,9 @@ const ACT = [
   ['Cleanup', [
     { k: 'clean', t: tr('Clean temporary files and caches'), ic: 'broom', mod: 'Super Optimizer', est: 90, p: { cats: { type: 'multi', def: CLEAN.slice(0, 6), opts: CLEAN_O } },
       say: p => p.cats.length === CLEAN.length ? tr('clean up everything that isn’t needed') : p.cats.length === 1 ? tr('clean {n} category', { n: 1 }) : tr('clean {n} categories', { n: p.cats.length }) },
-    { k: 'recycle', t: tr('Empty the Recycle Bin'), ic: 'trash', mod: 'Super Optimizer', est: 10, say: () => tr('empty the Recycle Bin') },
-    { k: 'oldDl', t: tr('Clear out old downloads'), ic: 'download', mod: 'Super Optimizer', est: 20, p: { days: num(30, 7, 365, tr('days'), tr('Older than')), to: { type: 'select', def: 'bin', opts: [['bin', tr('to the Recycle Bin')], ['quar', tr('to quarantine')]], label: tr('Move them') } },
-      say: p => p.to === 'bin' ? tr('move downloads older than {days} days to the Recycle Bin', { days: p.days }) : tr('move downloads older than {days} days to quarantine', { days: p.days }) },
+    { k: 'recycle', t: POSIX ? tr('Empty the Trash') : tr('Empty the Recycle Bin'), ic: 'trash', mod: 'Super Optimizer', est: 10, say: () => POSIX ? tr('empty the Trash') : tr('empty the Recycle Bin') },
+    { k: 'oldDl', t: tr('Clear out old downloads'), ic: 'download', mod: 'Super Optimizer', est: 20, p: { days: num(30, 7, 365, tr('days'), tr('Older than')), to: { type: 'select', def: 'bin', opts: POSIX ? [['bin', tr('to the Trash')]] : [['bin', tr('to the Recycle Bin')], ['quar', tr('to quarantine')]], label: tr('Move them') } },
+      say: p => p.to !== 'bin' ? tr('move downloads older than {days} days to quarantine', { days: p.days }) : POSIX ? tr('move downloads older than {days} days to the Trash', { days: p.days }) : tr('move downloads older than {days} days to the Recycle Bin', { days: p.days }) },
     { k: 'quar', t: tr('Empty the quarantine'), ic: 'restore', mod: 'Program Remover', est: 15, p: { age: num(14, 0, 90, tr('days'), tr('Anything older than')) }, say: p => tr('remove anything older than {days} days from quarantine', { days: p.age }) },
     { k: 'dupes', t: tr('Find duplicate files'), ic: 'copy', mod: 'Storage Checker', est: 240, p: { min: num(50, 1, 2000, 'MB', tr('Larger than'), 10) }, say: p => tr('find duplicates larger than {mb} MB', { mb: p.min }) },
   ]],
@@ -201,7 +217,8 @@ const ACT = [
   ['Updates', [
     { k: 'apps', t: tr('Update apps'), ic: 'updater', mod: 'Program Updater', est: 240, p: { scope: { type: 'select', def: 'all', opts: [['all', tr('All')], ['sec', tr('Security updates only')], ['list', tr('Only some')]], label: tr('Which') }, list: { type: 'multi', def: ['Brave', 'Discord'], opts: APPS.slice(0, 9), show: p => p.scope === 'list' } },
       say: p => p.scope === 'all' ? tr('update all apps') : p.scope === 'sec' ? tr('install security updates') : (p.list || []).length ? tr('update {apps}', { apps: join(p.list) }) : tr('update the apps you choose') },
-    { k: 'winUpd', t: tr('Windows Update'), ic: 'windows', mod: 'Program Updater', admin: 1, est: 600, p: { mode: { type: 'select', def: 'search', opts: [['search', tr('Only check')], ['download', tr('Check and download')], ['install', tr('Install')]] } },
+    POSIX ? { k: 'winUpd', t: tr('Check for system updates'), ic: 'updater', mod: 'Program Updater', est: 120, say: () => tr('check for system updates') }
+      : { k: 'winUpd', t: tr('Windows Update'), ic: 'windows', mod: 'Program Updater', admin: 1, est: 600, p: { mode: { type: 'select', def: 'search', opts: [['search', tr('Only check')], ['download', tr('Check and download')], ['install', tr('Install')]] } },
       say: p => ({ search: tr('check for Windows updates'), download: tr('download Windows updates'), install: tr('install Windows updates') })[p.mode] },
     { k: 'store', t: tr('Update Store apps'), ic: 'store', mod: 'Program Updater', est: 120, say: () => tr('update Store apps') },
     { k: 'defender', t: tr('Update Defender definitions'), ic: 'shield', mod: 'Program Updater', est: 30, say: () => tr('update Defender definitions') },
@@ -212,15 +229,15 @@ const ACT = [
       say: p => tr('check Windows with {tool}', { tool: p.kind === 'both' ? tr('SFC and DISM') : p.kind.toUpperCase() }) },
     { k: 'net', t: tr('Repair the network'), ic: 'globe', mod: 'Super Optimizer', est: 20, p: { kind: { type: 'select', def: 'dns', opts: [['dns', tr('Flush the DNS cache')]], legacy: [['full', tr('Full network reset (no longer runs on its own)')]] } }, say: p => p.kind === 'full' ? tr('flush the DNS cache (a full network reset is never run by a routine)') : tr('flush the DNS cache') },
     { k: 'explorer', t: tr('Restart File Explorer'), ic: 'folder', mod: 'Super Optimizer', est: 5, say: () => tr('restart File Explorer') },
-    { k: 'scanDisk', t: tr('Analyze a drive'), ic: 'storage', mod: 'Storage Checker', est: 60, p: { drive: { type: 'select', def: 'C:', opts: DRIVES, label: tr('Drive') }, gb: num(10, 1, 200, 'GB', tr('Warn if it grew by more than')) }, say: p => tr('analyze {drive} and warn if it grew by more than {gb} GB', { drive: p.drive, gb: p.gb }) },
+    { k: 'scanDisk', t: tr('Analyze a drive'), ic: 'storage', mod: 'Storage Checker', est: 60, p: { drive: { type: 'select', def: DRV0, opts: DRIVES, label: tr('Drive') }, gb: num(10, 1, 200, 'GB', tr('Warn if it grew by more than')) }, say: p => tr('analyze {drive} and warn if it grew by more than {gb} GB', { drive: p.drive, gb: p.gb }) },
   ]],
   ['Performance', [
     { k: 'plan', t: tr('Change the power plan'), ic: 'optimizer', mod: 'Super Optimizer', est: 2, p: { plan: { type: 'select', def: 'high', opts: [['saver', tr('Power saver')], ['balanced', tr('Balanced')], ['high', tr('High performance')], ['max', tr('Maximum')]] } },
       say: p => ({ saver: tr('switch to the power saver plan'), balanced: tr('switch to the balanced plan'), high: tr('switch to the high performance plan'), max: tr('switch to the maximum plan') })[p.plan] },
     { k: 'game', t: tr('Game Mode'), ic: 'gamepad', mod: 'Super Optimizer', est: 2, p: { on: { type: 'select', def: 'on', opts: [['on', tr('Turn on')], ['off', tr('Turn off')]] } }, say: p => p.on === 'on' ? tr('turn on Game Mode') : tr('turn off Game Mode') },
-    { k: 'closeApp', t: tr('Close an app'), ic: 'x', mod: 'System', est: 3, p: { app: { type: 'select', def: 'OneDrive', opts: APPS_O } }, say: p => tr('close {app}', { app: appName(p.app) }) },
-    { k: 'openApp', t: tr('Open an app or file'), ic: 'external', mod: 'System', est: 3, p: { path: { type: 'text', def: '', label: tr('Path'), ph: 'C:\\Program Files\\…' } }, say: p => p.path ? tr('open {file}', { file: p.path.split(/[\\/]/).pop() }) : tr('open an app') },
-    { k: 'cmd', t: tr('Run a command or script'), ic: 'code', mod: 'System', est: 10, p: { cmd: { type: 'text', def: '', label: tr('Command'), ph: 'powershell -File cleanup.ps1' }, as: { type: 'select', def: 'user', opts: [['user', tr('As your user')], ['admin', tr('As administrator')]] } },
+    { k: 'closeApp', t: tr('Close an app'), ic: 'x', mod: 'System', est: 3, p: { app: { type: 'select', def: APP0, opts: APPS_O } }, say: p => tr('close {app}', { app: appName(p.app) }) },
+    { k: 'openApp', t: tr('Open an app or file'), ic: 'external', mod: 'System', est: 3, p: { path: { type: 'text', def: '', label: tr('Path'), ph: MAC ? '/Applications/…' : POSIX ? '~/…' : 'C:\\Program Files\\…' } }, say: p => p.path ? tr('open {file}', { file: p.path.split(/[\\/]/).pop() }) : tr('open an app') },
+    { k: 'cmd', t: tr('Run a command or script'), ic: 'code', mod: 'System', est: 10, p: { cmd: { type: 'text', def: '', label: tr('Command'), ph: POSIX ? '~/bin/cleanup.sh' : 'powershell -File cleanup.ps1' }, as: { type: 'select', def: 'user', opts: POSIX ? [['user', tr('As your user')]] : [['user', tr('As your user')], ['admin', tr('As administrator')]] } },
       say: p => p.cmd ? tr('run “{cmd}”', { cmd: p.cmd.length > 30 ? p.cmd.slice(0, 30) + '…' : p.cmd }) : tr('run a command') },
   ]],
   ['StellarHub and notifications', [
@@ -229,13 +246,13 @@ const ACT = [
   ]],
   ['Control and power', [
     { k: 'wait', t: tr('Wait before continuing'), ic: 'clock', mod: 'Control', est: 0, p: { min: num(5, 1, 120, 'min', tr('Wait')) }, say: p => tr('wait {min} min', { min: p.min }) },
-    { k: 'power', t: tr('Sleep, restart or shut down'), ic: 'power', mod: 'Windows', est: 0, p: { what: { type: 'select', def: 'sleep', opts: [['sleep', tr('Sleep')], ['restart', tr('Restart')], ['off', tr('Shut down')]] }, count: num(60, 0, 600, 's', tr('Countdown'), 10) },
-      say: p => { const a = ({ sleep: tr('put the PC to sleep'), restart: tr('restart the PC'), off: tr('shut down the PC') })[p.what]; return +p.count ? tr('{action} (with {n} s to cancel)', { action: a, n: p.count }) : a; } },
+    { k: 'power', t: POSIX ? tr('Sleep') : tr('Sleep, restart or shut down'), ic: 'power', mod: POSIX ? 'System' : 'Windows', est: 0, p: { what: { type: 'select', def: 'sleep', opts: POSIX ? [['sleep', tr('Sleep')]] : [['sleep', tr('Sleep')], ['restart', tr('Restart')], ['off', tr('Shut down')]] }, count: num(60, 0, 600, 's', tr('Countdown'), 10) },
+      say: p => { const a = POSIX ? tr('put the computer to sleep') : ({ sleep: tr('put the PC to sleep'), restart: tr('restart the PC'), off: tr('shut down the PC') })[p.what]; return +p.count ? tr('{action} (with {n} s to cancel)', { action: a, n: p.count }) : a; } },
   ]],
 ];
 const CAT = { t: TRIG, c: COND, a: ACT };
 const byK = { t: {}, c: {}, a: {} };
-Object.entries(CAT).forEach(([s, groups]) => groups.forEach(([g, items]) => items.forEach(d => { d.g = g; byK[s][d.k] = d; })));
+Object.entries(CAT).forEach(([s, groups]) => groups.forEach(([g, items]) => items.forEach(d => { d.g = g; byK[s][d.k] = d; if (POSIX && WIN_ONLY[s].includes(d.k)) d.hide = 1; })));
 const sayOf = (s, x) => { const d = byK[s][x.k]; return d ? d.say(x.p) : ''; };
 const modName = m => m ? tr(m) : '';
 /* Log texts. Each one is stored in English plus a message {t: English text, v: {values}}, translated when shown, so the
@@ -277,7 +294,19 @@ let uid = Date.now() % 100000;
 const mk = o => ({ id: 'r' + (uid++), on: true, name: tr('New routine'), color: 0, priority: 'normal', pausedUntil: '', triggers: [], condMode: 'all', conds: [], acts: [],
   after: { ...AFTERD }, notify: { ...NOTD }, ...o });
 const T = (k, p) => newItem('t', k, p), C = (k, p) => newItem('c', k, p), A = (k, p) => newItem('a', k, p);
-const TEMPLATES = [
+const TEMPLATES_POSIX = [
+  { n: tr('Weekly maintenance'), d: tr('Sundays at 10: cleanup, app updates and the old quarantine.'), ic: 'sparkle',
+    r: () => mk({ name: tr('Weekly maintenance'), color: 0, triggers: [T('weekdays', { days: [6], time: '10:00' })], conds: [C('plugged')], acts: [A('clean'), A('apps'), A('quar')] }) },
+  { n: tr('When space runs low'), d: tr('If the system disk has less than 50 GB left: deep cleanup, the Trash and old downloads.'), ic: 'ssd',
+    r: () => mk({ name: tr('Free up space'), color: 1, triggers: [T('diskBelow')], acts: [A('clean', { cats: [...CLEAN] }), A('recycle'), A('oldDl')], notify: { ...NOTD, when: 'always' } }) },
+  { n: tr('Night mode'), d: tr('At 3 a.m. with the computer plugged in: update apps, look for system updates, then sleep.'), ic: 'moon',
+    r: () => mk({ name: tr('Night mode'), color: 4, triggers: [T('daily', { time: '03:00' })], conds: [C('plugged')], acts: [A('apps'), A('winUpd'), A('power', { what: 'sleep', count: 120 })], notify: { ...NOTD, when: 'errors' } }) },
+  { n: tr('Tidy up once a month'), d: tr('The first Monday of every month: old downloads to the Trash and the old quarantine emptied.'), ic: 'download',
+    r: () => mk({ name: tr('Monthly tidy-up'), color: 5, triggers: [T('monthly', { mode: 'first', weekday: '0', time: '10:00' })], acts: [A('oldDl', { days: 60 }), A('quar')] }) },
+  { n: tr('Daily light cleanup'), d: tr('After 15 minutes without using the PC, if there are more than 2 GB of junk.'), ic: 'broom',
+    r: () => mk({ name: tr('Light cleanup'), color: 2, triggers: [NA.t.idle ? T('everyN', { hours: 6 }) : T('idle', { min: 15 })], conds: [C('junk', { gb: 2 }), C('notSince', { hours: 20 })], acts: [A('clean'), A('recycle')], notify: { ...NOTD, when: 'never' } }) },
+];
+const TEMPLATES = POSIX ? TEMPLATES_POSIX : [
   { n: tr('Weekly maintenance'), d: tr('Sundays at 10: restore point, cleanup, drivers and apps.'), ic: 'sparkle',
     r: () => mk({ name: tr('Weekly maintenance'), color: 0, triggers: [T('weekdays', { days: [6], time: '10:00' })], conds: [C('plugged'), C('noFull')], acts: [A('restore'), A('clean'), A('drvScan'), A('apps')] }) },
   { n: tr('When space runs low'), d: tr('If C: has less than 50 GB left: deep cleanup, Recycle Bin and old downloads.'), ic: 'ssd',
@@ -367,6 +396,7 @@ function problems(r) {
   });
   r.triggers.forEach(x => { if (NA.t[x.k]) p.push(['t', NA.t[x.k]]); });
   r.acts.forEach(x => { if (NA.a[x.k]) p.push(['a', NA.a[x.k]]); });
+  r.conds.forEach(x => { if (NA.c[x.k]) p.push(['c', NA.c[x.k]]); });
   r.conds.forEach(x => { if (x.k === 'days' && !x.p.days.length) p.push(['c', tr('Pick at least one day in “Only on certain days”')]); if (x.k === 'onWifi' && !String(x.p.ssid).trim()) p.push(['c', tr('Type the Wi-Fi network name')]); });
   r.acts.forEach(x => {
     if (x.k === 'openApp' && !String(x.p.path).trim()) p.push(['a', tr('Enter which app or file to open')]);
@@ -590,7 +620,7 @@ function changed(opt = {}) {
 function catH(s) {
   const q = norm(query[s].trim());
   const html = CAT[s].map(([g, items]) => {
-    const f = items.filter(d => !q || norm(d.t + ' ' + tr(g) + ' ' + modName(d.mod)).includes(q)); if (!f.length) return '';
+    const f = items.filter(d => !d.hide && (!q || norm(d.t + ' ' + tr(g) + ' ' + modName(d.mod)).includes(q))); if (!f.length) return '';
     const open = q || openGroups[s].has(g); const used = new Set(listOf(cur(), s).map(x => x.k));
     return `<div class="cg${open ? ' open' : ''}" data-g="${esc(g)}"><button class="cg-h"><span>${esc(tr(g))}</span><em>${f.length}</em>${ic('chevd')}</button>
       <div class="cg-b"><div>${f.map(d => { const na = NA[s][d.k];
@@ -635,7 +665,7 @@ function stageNotifyH() {
   return `<div class="st-cards two">
     <div class="sc"><b>${tr('When it notifies you')}</b><span class="faint">${tr('For this routine only.')}</span>
       ${segH('nwhen', [['always', tr('Always')], ['decide', tr('When there’s a decision')], ['errors', tr('If something fails')], ['never', tr('Never')]], n.when)}
-      <div class="sc-row"><span>${tr('Windows notification')}</span>${togH('data-ntog="toast"', n.toast, tr('Windows notification'))}</div>
+      <div class="sc-row"><span>${POSIX ? tr('System notification') : tr('Windows notification')}</span>${togH('data-ntog="toast"', n.toast, POSIX ? tr('System notification') : tr('Windows notification'))}</div>
       <div class="sc-row"><span>${tr('Dot on the tray icon')}</span>${togH('data-ntog="tray"', n.tray, tr('Dot on the tray icon'))}</div>
       <div class="sc-row"><span>${tr('Soft sound')}</span>${togH('data-ntog="sound"', n.sound, tr('Soft sound'))}</div>
       <div class="sc-row"><span>${tr('Include it in the weekly summary')}</span>${togH('data-ntog="weekly"', n.weekly, tr('Include it in the weekly summary'))}</div></div>
@@ -1033,10 +1063,10 @@ function renderNotify(el) {
   const row = (k, n, d) => `<div class="nt-row"><div class="rt"><b>${tr(n)}</b>${d ? `<span>${tr(d)}</span>` : ''}</div>${togH(`data-nt="${k}"`, NT[k], tr(n))}</div>`;
   el.innerHTML = `<div class="nt">
     <div class="pan nt-a" data-asm><div class="pan-h">${tr('Where it notifies you')}</div>
-      ${row('toast', 'Windows notification', 'Bottom right, like any other app’s.')}${row('tray', 'Dot on the tray icon', 'Low-key: a colored dot until you open it.')}${row('sound', 'Soft sound', 'Only when it finishes or there’s something to decide.')}</div>
+      ${POSIX ? row('toast', 'System notification', 'Like any other app’s.') : row('toast', 'Windows notification', 'Bottom right, like any other app’s.')}${row('tray', 'Dot on the tray icon', 'Low-key: a colored dot until you open it.')}${row('sound', 'Soft sound', 'Only when it finishes or there’s something to decide.')}</div>
     <div class="pan nt-b" data-asm><div class="pan-h">${tr('When, unless the routine says otherwise')}</div>
       ${segH('when', [['always', tr('Always')], ['decide', tr('When there’s a decision')], ['errors', tr('If something fails')]], NT.when)}<p class="faint nt-p" id="ntWhenD"></p>
-      ${row('batterySaver', 'Fewer notifications on battery', 'With Windows battery saver on, only what matters.')}</div>
+      ${row('batterySaver', 'Fewer notifications on battery', POSIX ? (MAC ? 'With Low Power Mode on, only what matters.' : 'With the power saver profile on, only what matters.') : 'With Windows battery saver on, only what matters.')}</div>
     <div class="pan nt-prev" data-asm><div class="pan-h">${tr('Preview')}</div><div class="nt-desk"><div class="nt-toast" id="ntPrev"></div><div class="nt-tray"><span class="nt-ti">${ic('home')}<i id="ntDot"></i></span><span class="faint">${hm(new Date())}</span></div></div></div>
     <div class="pan nt-c" data-asm><div class="pan-h">${tr('Quiet')}</div>
       ${row('quiet', 'Quiet hours', 'Routines still run, just without notifying you.')}
@@ -1047,7 +1077,7 @@ function renderNotify(el) {
       <div class="nt-row"><div class="rt"><b>${tr('Weekly report')}</b><span>${tr('Once a week, a short summary of what StellarHub did and how your PC’s health is trending.')}</span></div>${togH('data-wr', SH.state.settings.weeklyReport !== false, tr('Weekly report'))}</div>
       <div class="nt-wd${SH.state.settings.weeklyReport !== false ? '' : ' dis'}" id="ntWd"><span class="faint">${tr('On')}</span>${segH('weeklyDay', DAYS.map((d, i) => [i, esc(d)]), NT.weeklyDay)}</div></div>
   </div>`;
-  const WHEN_D = { always: tr('A notification every time a routine finishes.'), decide: tr('Only when there’s something to confirm, like installing a driver. Everything else happens quietly.'), errors: tr('Only if something didn’t go well. You’ll see the rest in the log.') };
+  const WHEN_D = { always: tr('A notification every time a routine finishes.'), decide: POSIX ? tr('Only when there’s something to look at, like a drive that grew a lot. Everything else happens quietly.') : tr('Only when there’s something to confirm, like installing a driver. Everything else happens quietly.'), errors: tr('Only if something didn’t go well. You’ll see the rest in the log.') };
   const preview = anim0 => { const p = $('#ntPrev', el);
     p.innerHTML = previewToastH(NT.when, NT.sound, tr('Weekly maintenance')); p.classList.toggle('off', !NT.toast);
     if (NT.toast && anim0) anim(p, [{ opacity: 0, transform: 'translate3d(40px,0,0)' }, { opacity: 1, transform: 'none' }], { d: 480, e: EASE.spring });
@@ -1080,21 +1110,21 @@ function renderLog(el) {
       <div class="pan lg-st" data-asm><div class="pan-h">${tr('This month')}</div>
         <div class="lg-n"><b class="big" id="lgN">0</b><span>${tr('runs')}</span></div>
         <div class="lg-n"><b class="big" id="lgGB">0</b><span>${tr('GB freed')}</span></div>
-        <div class="lg-n"><b class="big" id="lgU">0</b><span>${tr('apps and drivers brought up to date')}</span></div>
+        <div class="lg-n"><b class="big" id="lgU">0</b><span>${POSIX ? tr('apps brought up to date') : tr('apps and drivers brought up to date')}</span></div>
         <div class="lg-n"><b class="big" id="lgW">0</b><span>${tr('with warnings or failures')}</span></div></div>
       <div class="pan lg-by" data-asm><div class="pan-h">${tr('By routine')}</div><div id="lgBy" class="lg-byl"></div></div>
       <div class="pan lg-cl" data-asm><div class="pan-h">${tr('When StellarHub is closed')}</div>
         <p>${tr('Routines run while StellarHub is open, even hidden in the tray. If you quit it, nothing runs; times missed in the last 12 hours run when it opens again.')}</p>
-        ${state.settings.startWithWindows ? `<span class="chip ok">${ic('check')}${tr('Opens with Windows')}</span>` : `<button class="btn sec sm" data-autostart>${ic('power')}${tr('Open it with Windows')}</button>`}</div>
+        ${state.settings.startWithWindows ? `<span class="chip ok">${ic('check')}${opensWith()}</span>` : `<button class="btn sec sm" data-autostart>${ic('power')}${POSIX ? tr('Open it with {os}', { os: OSN() }) : tr('Open it with Windows')}</button>`}</div>
     </div></div>`;
   const s = $('.lg-h .seg', el);
   s.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.classList.contains('on')) return; $$('button', s).forEach(x => x.classList.toggle('on', x === b)); SH.placeSeg(s); logFilter = b.dataset.v; drawLog(true); });
   el.addEventListener('click', e => { const b = e.target.closest('[data-autostart]'); if (!b) return;
     SH.call('set_autostart', true).then(v => {
       if (v === undefined) { SH.toast(tr('This only works inside the app.'), { kind: 'unavailable' }); return; }
-      if (v === false) { SH.toast(tr('Windows did not allow changing automatic startup.'), { kind: 'error' }); return; }
-      SH.setSetting('startWithWindows', true); b.outerHTML = `<span class="chip ok">${ic('check')}${tr('Opens with Windows')}</span>`;
-      SH.toast(tr('StellarHub will open hidden in the tray when Windows starts.')); }); });
+      if (v === false) { SH.toast(POSIX ? tr('{os} did not allow changing automatic startup.', { os: OSN() }) : tr('Windows did not allow changing automatic startup.'), { kind: 'error' }); return; }
+      SH.setSetting('startWithWindows', true); b.outerHTML = `<span class="chip ok">${ic('check')}${opensWith()}</span>`;
+      SH.toast(POSIX ? tr('StellarHub will open hidden in the tray when you sign in.') : tr('StellarHub will open hidden in the tray when Windows starts.')); }); });
   $('#lgList', el).addEventListener('click', e => { if (e.target.closest('[data-goto]')) { SH.go('autopilot', { tab: 'routines' }); return; } const h = e.target.closest('.lg-hd'); if (h) h.parentElement.classList.toggle('open'); });
   requestAnimationFrame(() => SH.placeSeg(s, true));
   drawLog(false);
@@ -1145,7 +1175,7 @@ SH.module({
   actions(el, ctx) {
     mctx = ctx; el.innerHTML = `<button class="btn sec pw-btn" id="apPower"></button><button class="btn pri" id="apNew">${ic('plus')}${tr('New routine')}</button>`;
     $('#apNew', el).addEventListener('click', newRoutine);
-    if (SH.power && SH.power.button) SH.power.button($('#apPower', el)); else $('#apPower', el).remove();   /* 3.4: Shut down or restart at a time (js/power.js) */
+    if (SH.power && SH.power.button && SH.has('power')) SH.power.button($('#apPower', el)); else $('#apPower', el).remove();   /* 3.4: Shut down or restart at a time (js/power.js) */
   },
   renderTab(tab, el) { ({ routines: renderRoutines, calendar: renderCalendar, notify: renderNotify, log: renderLog })[tab](el); },
   enterTab(tab) {

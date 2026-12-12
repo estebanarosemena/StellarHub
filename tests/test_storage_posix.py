@@ -211,7 +211,7 @@ class OnThisSystem(unittest.TestCase):
         info = system.pc_info_fresh()
         self.assertTrue(info["components"])
         self.assertIsInstance(system.displays(), list)
-        self.assertIsNone(system.counts()["programs"])
+        self.assertIsInstance(system.counts()["programs"], int)    # 4.3.0: Program Remover counts them
         self.assertTrue(monitor.processes()["list"])
         self.assertIn("threads", benchmark.info())
         self.assertIn("tier", pcfit.assess())

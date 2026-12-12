@@ -17,7 +17,7 @@ MODULES = ("home", "monitor", "drivers", "remover", "updater", "hangar", "storag
            "benchmark", "tester", "autopilot")
 PORTABLE_MODULES = ("home", "monitor", "storage", "benchmark", "tester")
 # Phase 2 modules that have their macOS / Linux implementation (plan.md, phase 2; each one tested in CI on both)
-PHASE2_MODULES = ("updater", "hangar", "optimizer", "privacy", "remover")   # 2.1: Program Updater; 4.3.0: App Hangar
+PHASE2_MODULES = ("updater", "hangar", "optimizer", "privacy", "remover", "autopilot")   # 2.1: Program Updater; 4.3.0: App Hangar
 #   (platform/<os>/packages.py), Super Optimizer's Cleanup and Startup (platform/<os>/cleaner.py, startitems.py),
 #   Privacy & Security's Protection, Network and App permissions (engine/privacy_posix.py), Program Remover
 #   (engine/remover_posix.py, platform/<os>/uninstall.py)

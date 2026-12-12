@@ -72,9 +72,9 @@ class ModuleFilesRetry(unittest.TestCase):
 
     def test_scheduled_tasks_needs_power_js_itself(self):
         """telemetry.js also sets SH.power (its lighter-effects state); if power.js didn't load, Scheduled Tasks' header
-        must not throw"""
+        must not throw; on macOS / Linux (4.3.0) the button isn't there at all (caps power)"""
         ap = read("stellarhub", "ui", "js", "modules", "autopilot.js")
-        self.assertIn("if (SH.power && SH.power.button) SH.power.button(", ap)
+        self.assertIn("if (SH.power && SH.power.button && SH.has('power')) SH.power.button(", ap)
 
 
 if __name__ == "__main__":

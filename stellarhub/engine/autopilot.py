@@ -42,8 +42,8 @@ from ctypes import wintypes
 
 try:
     import winreg
-except ImportError:  # macOS / Linux (4.0.0): Autopilot is Windows-only (caps); the module still imports there (the
-    winreg = None    # Weekly report asks it for week_counts and the quiet checks; the tests load it)
+except ImportError:  # macOS / Linux: no registry. Since 4.3.0 Autopilot runs there too: each reader below asks
+    winreg = None    # platform/<os>/presence.py in its `if _POSIX:` branch
 from datetime import datetime, timedelta
 
 import psutil
@@ -53,6 +53,23 @@ from .. import platform as _platform
 from ..i18n import language, tc
 
 _POSIX = _platform.POSIX
+
+
+def _presence():
+    """macOS / Linux (4.3.0): what a routine can see and do on this system (platform/<os>/presence.py)."""
+    if _platform.OS == "macos":
+        from ..platform.macos import presence as pr
+    else:
+        from ..platform.linux import presence as pr
+    return pr
+
+
+def _ask(name, default=None, *a):
+    """A presence reader that never breaks a tick: its answer, or `default` if it fails."""
+    try:
+        return getattr(_presence(), name)(*a)
+    except Exception:
+        return default
 
 EXPORTS = {"start", "status", "dry_run", "capabilities", "log", "clear_log", "approve"}
 JOBS = {"run"}
@@ -235,10 +252,12 @@ class _LASTINPUTINFO(ctypes.Structure):
 
 
 def idle_seconds():
-    """Seconds since the last keyboard or mouse input. macOS / Linux (4.0.0, phase 1): not read there yet, 0 (the user
-    counts as present: the Weekly report then waits only for the quiet hours and the profiles)."""
+    """Seconds since the last keyboard or mouse input. macOS / Linux: from the system where it says (presence.py); where
+    it doesn't, 0 (the user counts as present: the Weekly report then waits only for the quiet hours and the profiles,
+    and the editor marks the idle trigger as not available)."""
     if _POSIX:
-        return 0.0
+        v = _ask("idle_seconds")
+        return float(v) if v is not None else 0.0
     li = _LASTINPUTINFO()
     li.cbSize = ctypes.sizeof(li)
     if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(li)):
@@ -253,12 +272,22 @@ class _SPS(ctypes.Structure):
 
 
 def battery_saver():
+    if _POSIX:      # macOS Low Power Mode, Linux's power-saver profile
+        return bool(_ask("battery_saver", False))
     s = _SPS()
     return bool(ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(s)) and (s.SystemStatusFlag & 1))
 
 
 def power():
     """(plugged: bool|None, battery %: int|None)."""
+    if _POSIX:
+        try:
+            b = psutil.sensors_battery()
+        except Exception:
+            b = None
+        if b is None:
+            return None, None
+        return b.power_plugged, (int(round(b.percent)) if b.percent is not None else None)
     s = _SPS()
     if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(s)):
         return None, None
@@ -269,7 +298,10 @@ def power():
 
 
 def fullscreen_state():
-    """0 = nothing, otherwise the QUERY_USER_NOTIFICATION_STATE value (2 busy/full screen, 3 D3D full screen, 4 presentation)."""
+    """0 = nothing, otherwise the QUERY_USER_NOTIFICATION_STATE value (2 busy/full screen, 3 D3D full screen, 4 presentation).
+    macOS / Linux: 2 when the window in front fills the screen (Linux on X11), else 0."""
+    if _POSIX:
+        return int(_ask("fullscreen", 0) or 0)
     st = ctypes.c_int(0)
     try:
         if ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(st)) != 0:
@@ -280,6 +312,8 @@ def fullscreen_state():
 
 
 def locked():
+    if _POSIX:      # None: this desktop doesn't say (the lock triggers never fire, and the editor says why)
+        return _ask("locked")
     return any((p.info.get("name") or "").lower() == "logonui.exe" for p in psutil.process_iter(["name"]))
 
 
@@ -311,11 +345,15 @@ def _consent_in_use(cap):
 
 
 def in_call():
+    if _POSIX:
+        return _ask("in_call")
     return _consent_in_use("microphone") or _consent_in_use("webcam")
 
 
 def wifi_ssid():
     """The connected Wi-Fi network's name, from Windows' Wi-Fi API in this process (engine/wlan.py; it was netsh)."""
+    if _POSIX:
+        return _ask("wifi_ssid")
     try:
         from . import wlan
         return wlan.ssid()
@@ -363,6 +401,8 @@ def _metered_com():
 
 def metered():
     """True/False, or None if Windows didn't answer."""
+    if _POSIX:
+        return _ask("metered")
     try:
         return _metered_com()
     except Exception:
@@ -382,6 +422,8 @@ def metered():
 
 def free_gb(drive):
     try:
+        if _POSIX:      # a mount point ("/", "/Volumes/Backup", "/media/you/USB")
+            return psutil.disk_usage(drive if drive and drive.startswith("/") else "/").free / 1024 ** 3
         return psutil.disk_usage(drive.rstrip("\\") + "\\").free / 1024 ** 3
     except OSError:
         return None
@@ -397,6 +439,16 @@ APP_PROCS = {
 
 def app_running(app):
     a = (app or "").strip().lower()
+    if _POSIX:      # process names differ per system; "Any game" can't be told on macOS / Linux
+        if not a or a == "any game":
+            return False
+        want = set(getattr(_presence(), "APP_PROCS", {}).get(a, ()))
+        if not want:
+            for suffix in (".exe", ".app"):
+                if a.endswith(suffix):
+                    a = a[:-len(suffix)]
+            want = {a}
+        return any((pr.info.get("name") or "").lower() in want for pr in psutil.process_iter(["name"]))
     if a == "any game":
         return fullscreen_state() == 3
     names = set(APP_PROCS.get(a, [a if a.endswith(".exe") else a + ".exe"]))
@@ -406,7 +458,10 @@ def app_running(app):
 def gpu_temp(wake=False):
     """The NVIDIA graphics card's temperature through NVML in this process (it was a run of nvidia-smi.exe), or None.
     A card that is powered down is not woken (the temperature trigger asks every 10 s, and on an Optimus laptop that
-    kept the card awake on battery): it is cool, so None. wake=True asks anyway (the one-off "is there a card" check)."""
+    kept the card awake on battery): it is cool, so None. wake=True asks anyway (the one-off "is there a card" check).
+    macOS / Linux: the platform's sensors (Live Monitor's readings)."""
+    if _POSIX:
+        return _sensor("gpuTemp")
     try:
         from .telemetry import nvidia_asleep, nvml_once
         if not wake and nvidia_asleep():
@@ -425,7 +480,9 @@ def cpu_temp():
     counter (no administrator rights needed; a fixed 27.8 °C is many laptops' placeholder, not a reading), else a
     hardware monitor the user runs (HWiNFO, Core Temp, LibreHardwareMonitor) or AMD's driver. It was WMI's
     MSAcpi_ThermalZoneTemperature, so the trigger never fired in normal mode, ignored every hardware monitor, and
-    took the 27.8 °C placeholder for a temperature."""
+    took the 27.8 °C placeholder for a temperature. macOS / Linux: the platform's sensors."""
+    if _POSIX:
+        return _sensor("cpuTemp")
     if not _tz["tried"]:
         _tz["tried"] = True
         try:
@@ -451,10 +508,22 @@ def cpu_temp():
         return None
 
 
+def _sensor(key):
+    try:
+        v = (_platform.get("sensors").read() or {}).get(key)
+        return float(v) if v is not None else None
+    except Exception:
+        return None
+
+
 def _downloads_dir(name):
     name = (name or "").strip() or "Downloads"
     if os.path.isabs(name):
         return name
+    if _POSIX:
+        if name.lower() == "downloads":
+            return _ask("downloads_dir") or os.path.join(os.path.expanduser("~"), "Downloads")
+        return os.path.join(os.path.expanduser("~"), name)
     try:
         from .removal import paths as _p
         d = _p.kf("Downloads")
@@ -467,7 +536,11 @@ def _downloads_dir(name):
 
 def _downloads_ok(d):
     """False when `d` is not a place where old files can be cleaned safely: the user profile, a drive root, a folder
-    that contains the profile or another known folder (Documents, Desktop, OneDrive...), or a Windows/program folder."""
+    that contains the profile or another known folder (Documents, Desktop, OneDrive...), or a Windows/program folder.
+    macOS / Linux: a folder inside the home folder that holds none of the user's own folders and isn't where apps
+    keep their settings (~/Library, ~/.config, ~/.local)."""
+    if _POSIX:
+        return _posix_downloads_ok(d)
     try:
         from .removal import paths as rp
         n = rp.norm_path(os.path.realpath(d))
@@ -482,6 +555,24 @@ def _downloads_ok(d):
                 return False
         return True
     except Exception:
+        return False
+
+
+def _posix_downloads_ok(d):
+    try:
+        home = os.path.realpath(os.path.expanduser("~"))
+        n = os.path.realpath(d)
+        if not os.path.isdir(n) or n == home or not n.startswith(home + os.sep):
+            return False
+        rel = os.path.relpath(n, home).split(os.sep)
+        if rel[0] in ("Library", ".config", ".local", ".cache", ".var", "snap", "Applications"):
+            return False
+        for own in ("Desktop", "Documents", "Pictures", "Music", "Videos", "Movies", "Public", "Templates"):
+            if os.path.realpath(os.path.join(home, own)).startswith(n + os.sep) or \
+                    os.path.realpath(os.path.join(home, own)) == n:
+                return False
+        return True
+    except (OSError, ValueError):
         return False
 
 
@@ -604,7 +695,12 @@ _AS_USER_ELEVATED = _m("skipped: this command runs as you, and StellarHub is run
 def _closable(pr):
     """"Close an app" only ends the user's own programs: never another account's or Windows' own processes (from an
     elevated StellarHub it could end anything, and routines live in a file any program running as the user can edit),
-    nor StellarHub itself."""
+    nor StellarHub itself. macOS / Linux: the same rule there (presence.closable: not the desktop, not a system program)."""
+    if _POSIX:
+        try:
+            return bool(_presence().closable(pr))
+        except Exception:
+            return False
     try:
         if pr.pid == os.getpid():
             return False
@@ -635,6 +731,27 @@ CLEAN_MAP = {
     "Browser caches": ["chrome", "edge", "brave", "opera", "firefox"], "Thumbnails": ["thumbs"],
     "Crash dumps": ["dumps"], "Windows Update leftovers": ["wu_cache"], "Delivery Optimization": ["do_cache"],
     "Shader caches": ["nvidia"], "Old logs": [], "Program leftovers": [],
+}
+# macOS / Linux (4.3.0): the editor's categories there, mapped to platform/<os>/cleaner.py's ids (an id the system
+# doesn't have is left out by optimizer_posix.clean)
+CLEAN_MAP_POSIX = {
+    "App caches": ["user_caches"], "Temporary files": ["tmp"], "Thumbnails": ["thumbs"],
+    "Browser caches": ["chrome", "chromium", "edge", "brave", "opera", "firefox"],
+    "Logs and crash reports": ["logs", "crash"], "App data caches": ["flatpak_caches", "discord", "spotify", "steam_web"],
+    "Developer caches": ["xcode"],
+}
+# what a routine never does on macOS / Linux: the action is Windows' own, or asks for a password nobody is there to type
+POSIX_NA = {
+    "t": {"shutdown": _m("StellarHub can't run things on shutdown."),
+          "newDrivers": _m("Driver Updater is only on Windows.")},
+    "c": {"admin": _m("StellarHub never runs as administrator here.")},
+    "a": {"drvScan": _m("Driver Updater is only on Windows."), "drvInstall": _m("Driver Updater is only on Windows."),
+          "drvBackup": _m("Driver Updater is only on Windows."), "store": _m("The Microsoft Store is only on Windows."),
+          "defender": _m("Microsoft Defender is only on Windows."), "restore": _m("Restore points are only on Windows."),
+          "sfc": _m("SFC and DISM are only on Windows."), "explorer": _m("File Explorer is only on Windows."),
+          "net": _m("Repairing the network needs your password here."),
+          "plan": _m("Power plans are only on Windows."), "game": _m("Game Mode is only on Windows."),
+          "mute": _m("StellarHub can't turn the system's notifications off here.")},
 }
 UNAVAILABLE = {
     "t": {"shutdown": "Windows only tells the app in front that it's shutting down, so StellarHub can't run things on shutdown yet."},
@@ -675,6 +792,19 @@ def _caps():
     for k, (m, f, kind) in need.items():
         if not _engine_has(m, f, kind):
             out["a"][k] = _m("The {engine} engine isn't available in this version.", engine=m)
+    if _POSIX:
+        for sec, d in POSIX_NA.items():
+            for k, why in d.items():
+                out[sec][k] = why
+        try:
+            extra = _presence().unavailable() or {}
+        except Exception:
+            extra = {}
+        for sec in ("t", "c", "a"):
+            for k, why in (extra.get(sec) or {}).items():
+                out[sec].setdefault(k, _m(why))
+        out["c"].pop("__gpu", None)
+        return out
     if not _gpu_ok():
         out["c"]["__gpu"] = _m("No NVIDIA graphics card found: graphics card temperature can't be read.")
     return out
@@ -806,11 +936,12 @@ def _check_triggers(r, st, now, ctx):
                 ev["boot"] = boot   # a new trigger never fires for a startup that already happened
             elif ev.get("boot") != boot and delay <= up <= delay + 1800:
                 ev["boot"] = boot
-                hit = _m("Windows started")
+                hit = _m("the computer started") if _POSIX else _m("Windows started")
             elif ev.get("boot") != boot and up > delay + 1800:
                 ev["boot"] = boot   # StellarHub opened long after startup: that startup is gone
         elif k == "login":
-            users = [u for u in psutil.users() if u.name.lower() == os.environ.get("USERNAME", "").lower()]
+            who = (_ask("me", "") if _POSIX else os.environ.get("USERNAME", "")).lower()
+            users = [u for u in psutil.users() if who and u.name.lower() == who]
             started = max((u.started for u in users), default=None)
             if started and ev.get("login") != started:
                 if time.time() - started <= 1800 and not ev.get("init"):
@@ -843,7 +974,7 @@ def _check_triggers(r, st, now, ctx):
                 if prev is not None and ac is not None and prev != ac and ac == (k == "plugIn"):
                     hit = _m("the charger was plugged in") if k == "plugIn" else _m("the charger was unplugged")
         elif k == "diskBelow":
-            fg = free_gb(p.get("drive") or "C:")
+            fg = free_gb(p.get("drive") or ("/" if _POSIX else "C:"))
             lim = float(p.get("gb") or 50)
             if fg is not None:
                 if fg < lim and ev.get("v") is not True:
@@ -964,7 +1095,7 @@ def _eval_cond(c, r, ctx):
     if k == "unmetered":
         m = ctx.setdefault("metered", metered())
         if m is None:
-            return True, _m("Windows didn’t say whether the connection is metered")
+            return True, _m("the system didn’t say whether the connection is metered") if _POSIX else _m("Windows didn’t say whether the connection is metered")
         return not m, _m("the connection is metered") if m else _m("the connection isn’t metered")
     if k == "onWifi":
         ssid = ctx.setdefault("ssid", wifi_ssid())
@@ -976,7 +1107,7 @@ def _eval_cond(c, r, ctx):
             return False, _m("Super Optimizer hasn’t measured the junk yet")
         return float(j["n"]) >= float(p.get("gb") or 5), _m("there are {gb} GB of junk", gb=_n1(j["n"]))
     if k == "diskFree":
-        fg = free_gb(p.get("drive") or "C:")
+        fg = free_gb(p.get("drive") or ("/" if _POSIX else "C:"))
         if fg is None:
             return False, _m("{drive} isn’t available", drive=p.get("drive"))
         return fg < float(p.get("gb") or 100), _m("{drive} has {gb} GB free", drive=p.get("drive"), gb=round(fg))
@@ -1058,7 +1189,7 @@ ADMIN_ACTS = {"drvInstall", "winUpd", "restore", "sfc"}
 
 def _no_admin_needed(k, p):
     """Admin actions that are read-only in this mode (only look, or ask first)."""
-    return (k == "winUpd" and p.get("mode", "search") in ("search", "download")) or (k == "drvInstall" and p.get("mode", "ask") == "ask")
+    return (k == "winUpd" and (_POSIX or p.get("mode", "search") in ("search", "download"))) or (k == "drvInstall" and p.get("mode", "ask") == "ask")
 
 
 def app_named(want, item):
@@ -1079,7 +1210,8 @@ def _act(job, a, r):
     if k in ADMIN_ACTS and not _admin() and not _no_admin_needed(k, p):
         return "skip", _m("skipped: needs administrator mode"), 0, 0
     if k == "clean":
-        ids = sorted({i for c in (p.get("cats") or []) for i in CLEAN_MAP.get(c, [])})
+        cmap = CLEAN_MAP_POSIX if _POSIX else CLEAN_MAP
+        ids = sorted({i for c in (p.get("cats") or []) for i in cmap.get(c, [])})
         if not ids:
             return "skip", _m("none of the chosen categories can be cleaned yet"), 0, 0
         res = _job(job, "Cleanup", "optimizer", "clean", ids) or {}
@@ -1088,6 +1220,10 @@ def _act(job, a, r):
         txt = _m("{gb} GB freed, {n} categories skipped (need administrator)", gb=_n1(gb), n=len(sk)) if sk else _m("{gb} GB freed", gb=_n1(gb))
         return ("ok" if not sk else "skip"), txt, gb, 0
     if k == "recycle":
+        if _POSIX:          # the cleaner's Trash category (on a Mac it needs Full Disk Access to be read)
+            res = _job(job, "Trash", "optimizer", "clean", ["trash"]) or {}
+            gb = (res.get("freed") or 0) / 1024 ** 3
+            return "ok", _m("Trash emptied ({gb} GB)", gb=_n1(gb)), gb, 0
         res = _job(job, "Recycle Bin", "optimizer", "clean", ["recycle"]) or {}
         gb = (res.get("freed") or 0) / 1024 ** 3
         return "ok", _m("Recycle Bin emptied ({gb} GB)", gb=_n1(gb)), gb, 0
@@ -1097,7 +1233,11 @@ def _act(job, a, r):
         d = _downloads_dir("Downloads")
         if not _downloads_ok(d):
             return "skip", _m("the downloads folder ({path}) isn’t a safe place to clean, so nothing was touched", path=d), 0, 0
-        from .removal import paths as rp
+        if _POSIX:
+            reparse = lambda _p: False      # noqa: E731  (a link is already left alone: e.is_symlink())
+        else:
+            from .removal import paths as rp
+            reparse = rp.is_reparse_point
         limit = time.time() - float(p.get("days") or 30) * 86400
         n = size = nobin = 0
         try:
@@ -1107,7 +1247,7 @@ def _act(job, a, r):
                     stt = e.stat(follow_symlinks=False)
                 except OSError:
                     continue
-                if e.is_symlink() or rp.is_reparse_point(e.path) or _newest_activity(e.path, stt) > limit:
+                if e.is_symlink() or reparse(e.path) or _newest_activity(e.path, stt) > limit:
                     continue
                 res = _call("storage", "trash", e.path) or {}   # never permanent: no Recycle Bin means it stays
                 if res.get("ok"):
@@ -1117,6 +1257,10 @@ def _act(job, a, r):
                     nobin += 1
         except OSError as ex:
             return "bad", _m("couldn’t read the downloads folder ({error})", error=str(ex)), 0, 0
+        if _POSIX:
+            if nobin:
+                return "skip", _m("{n} old downloads sent to the Trash, {k} left alone (they can’t go to the Trash)", n=n, k=nobin), size / 1024 ** 3, 0
+            return "ok", _m("{n} old downloads sent to the Trash", n=n), size / 1024 ** 3, 0
         if nobin:
             return "skip", _m("{n} old downloads sent to the Recycle Bin, {k} left alone (they can’t go to the Recycle Bin)", n=n, k=nobin), size / 1024 ** 3, 0
         return "ok", _m("{n} old downloads sent to the Recycle Bin", n=n), size / 1024 ** 3, 0
@@ -1141,6 +1285,8 @@ def _act(job, a, r):
                     failed += 1
                     err = err or str(ex)
                     continue
+                if gone is False and _POSIX:
+                    continue            # gone already (no restart ever holds a session on macOS / Linux)
                 if gone is False:
                     kept += 1
                 else:
@@ -1159,7 +1305,8 @@ def _act(job, a, r):
         return "ok", done, 0, 0
     if k == "dupes":
         st = _storage()          # a private scan: the one the Storage Checker shows is left alone
-        sc = st.scan_private(_Sub(job, "Disk scan"), os.environ.get("SystemDrive", "C:") + "\\")
+        root = os.path.expanduser("~") if _POSIX else os.environ.get("SystemDrive", "C:") + "\\"
+        sc = st.scan_private(_Sub(job, "Disk scan"), root)
         res = st._duplicates(_Sub(job, "Duplicates"), max(1, int(float(p.get("min") or 50))), sc) or {}
         groups = res.get("groups") or []
         waste = res.get("wasted") or 0
@@ -1213,6 +1360,12 @@ def _act(job, a, r):
             items = [i for i in items if any(app_named(w, i) for w in want)]
         elif p.get("scope") == "sec":
             return _act(job, {"k": "winUpd", "p": {"mode": "install", "only": "security"}}, r)
+        asks = 0
+        if _POSIX:      # nobody is there to type a password: only what never asks for one (Homebrew, a Flatpak of yours)
+            quiet = [i for i in items if _unattended(i)]
+            asks, items = len(items) - len(quiet), quiet
+        if not items and asks:
+            return "skip", _m("{n} updates need your password: install them from Program Updater", n=asks), 0, 0
         if not items:
             _emit("pending", key="apps", n=0)
             return "ok", _m("everything is already up to date"), 0, 0
@@ -1220,7 +1373,14 @@ def _act(job, a, r):
             i.pop("_p", None)
         out = _job(job, "Apps", "updater", "install", items) or {}
         done = sum(1 for s in (out.get("items") or []) if s.get("st") == "done") if isinstance(out, dict) else 0
-        return ("ok" if done == len(items) else "skip"), _m("{n} of {total} apps updated", n=done, total=len(items)), 0, done
+        if asks:
+            job.log(_en(_m("{n} updates need your password: install them from Program Updater", n=asks)))
+        return ("ok" if done == len(items) and not asks else "skip"), _m("{n} of {total} apps updated", n=done, total=len(items) + asks), 0, done
+    if k == "winUpd" and _POSIX:
+        # the system's updates ask for the password (PackageKit, softwareupdate): a routine only looks for them
+        res = _job(job, "System updates", "updater", "scan_windows") or {}
+        n = len(res.get("updates") or [])
+        return "ok", _m("{n} system update available", n=n) if n == 1 else _m("{n} system updates available", n=n), 0, 0
     if k == "winUpd":
         res = _job(job, "Windows Update", "updater", "scan_windows") or {}
         ups = res.get("updates") or []
@@ -1270,17 +1430,22 @@ def _act(job, a, r):
         _job(job, "File Explorer", "optimizer", "repair", "explorer")
         return "ok", _m("File Explorer restarted"), 0, 0
     if k == "scanDisk":
-        drive = (p.get("drive") or "C:").rstrip("\\") + "\\"
+        if _POSIX:      # a mount point; it is also its name in the log
+            drive = p.get("drive") if (p.get("drive") or "").startswith("/") else "/"
+            name = drive
+        else:
+            drive = (p.get("drive") or "C:").rstrip("\\") + "\\"
+            name = drive[:2]
         st = _storage()
         sc = st.scan_private(_Sub(job, "Disk"), drive)     # private: never replaces the scan the UI shows
         cmp_ = st._compare(sc) or {}
         gb = _grew_bytes(cmp_) / 1024 ** 3
         if cmp_.get("prev") is None:
-            return "ok", _m("{drive} analyzed (next time it can compare)", drive=drive[:2]), 0, 0
+            return "ok", _m("{drive} analyzed (next time it can compare)", drive=name), 0, 0
         warn = gb > float(p.get("gb") or 10)
         if warn:
-            return "decide", _m("{drive} grew {gb} GB since the last analysis — have a look in Storage Checker", drive=drive[:2], gb=_n1(gb)), 0, 0
-        return "ok", _m("{drive} grew {gb} GB since the last analysis", drive=drive[:2], gb=_n1(gb)), 0, 0
+            return "decide", _m("{drive} grew {gb} GB since the last analysis — have a look in Storage Checker", drive=name, gb=_n1(gb)), 0, 0
+        return "ok", _m("{drive} grew {gb} GB since the last analysis", drive=name, gb=_n1(gb)), 0, 0
     if k == "plan":
         guid = POWER_PLANS.get(p.get("plan") or "balanced")
         try:
@@ -1296,7 +1461,10 @@ def _act(job, a, r):
         return "ok", _m("Game Mode turned on") if p.get("on", "on") == "on" else _m("Game Mode turned off"), 0, 0
     if k == "closeApp":
         a_ = (p.get("app") or "").lower()
-        names = set(APP_PROCS.get(a_, [a_ + ".exe"]))
+        if _POSIX:
+            names = set(getattr(_presence(), "APP_PROCS", {}).get(a_, ())) or {a_[:-4] if a_.endswith(".app") else a_}
+        else:
+            names = set(APP_PROCS.get(a_, [a_ + ".exe"]))
         procs = [pr for pr in psutil.process_iter(["name"]) if (pr.info.get("name") or "").lower() in names and _closable(pr)]
         for pr in procs:
             try:
@@ -1313,8 +1481,11 @@ def _act(job, a, r):
         path = (p.get("path") or "").strip().strip('"')
         if not path or not os.path.exists(path):
             return "bad", _m("“{path}” doesn’t exist", path=path or "…"), 0, 0
-        os.startfile(path)
-        return "ok", _m("opened {file}", file=os.path.basename(path)), 0, 0
+        if _POSIX:
+            _presence().open_path(path)
+        else:
+            os.startfile(path)
+        return "ok", _m("opened {file}", file=os.path.basename(path.rstrip("/")) or path), 0, 0
     if k == "cmd":
         cmd = (p.get("cmd") or "").strip()
         if not cmd:
@@ -1326,6 +1497,16 @@ def _act(job, a, r):
             job.log(_en(_AS_USER_ELEVATED))
             return "skip", _AS_USER_ELEVATED, 0, 0
         limit = max(1, float((r.get("after") or {}).get("limit") or 60)) * 60
+        if _POSIX:      # the user's shell, as the user; what asks for a password (sudo) fails: nobody can answer it
+            try:
+                code, text = _presence().run_command(cmd, limit)
+            except subprocess.TimeoutExpired:
+                return "bad", _m("the command took too long and was stopped"), 0, 0
+            except OSError as ex:
+                return "bad", _m("failed: {error}", error=str(ex)), 0, 0
+            for line in text.splitlines()[-20:]:
+                job.log(line)
+            return ("ok" if code == 0 else "bad"), _m("command finished (exit code {code})", code=code), 0, 0
         try:
             pr = subprocess.run(["cmd.exe", "/c", cmd], capture_output=True, timeout=limit, creationflags=NO_WINDOW)
         except subprocess.TimeoutExpired:
@@ -1339,6 +1520,8 @@ def _act(job, a, r):
         _emit("widget", on=p.get("st", "open") == "open")
         return "ok", _m("widget opened") if p.get("st", "open") == "open" else _m("widget closed"), 0, 0
     if k == "mute":
+        if _POSIX:
+            return "skip", _m("StellarHub can't turn the system's notifications off here."), 0, 0
         return _mute(float(p.get("min") or 60))
     if k == "wait":
         end = time.time() + float(p.get("min") or 1) * 60
@@ -1348,6 +1531,8 @@ def _act(job, a, r):
         return "ok", _m("waited {min} min", min=p.get("min")), 0, 0
     if k == "power":
         what, count = p.get("what", "sleep"), int(float(p.get("count") or 0))
+        if what in ("restart", "off") and _POSIX:
+            return "skip", _m("Restarting and shutting down from a routine are only on Windows."), 0, 0
         if what in ("restart", "off"):
             # StellarHub's own countdown (at least a minute) with Postpone and Cancel on screen, then a restart or
             # shutdown that lets programs save (issue #35). It was `shutdown /t N`, whose end closes them unsaved.
@@ -1359,11 +1544,17 @@ def _act(job, a, r):
         if count:
             _say_notify(tc("autopilot", "StellarHub Scheduled Tasks"), tc("autopilot", "The PC will sleep in {n} s. Move the mouse or press Cancel in StellarHub to stop it.", n=count))
             end = time.time() + count
+            watch = _idle_known()
             while time.time() < end:
                 job.check()
-                if idle_seconds() < 2:
+                if watch and idle_seconds() < 2:
                     return "skip", _m("sleep cancelled: you used the PC"), 0, 0
                 time.sleep(1)
+        if _POSIX:
+            ok, why = _ask("sleep", (False, None))
+            if not ok:
+                return "bad", _m("the computer didn’t go to sleep ({error})", error=why or "?"), 0, 0
+            return "ok", _m("the computer went to sleep"), 0, 0
         ctypes.windll.powrprof.SetSuspendState(False, False, False)
         return "ok", _m("the PC went to sleep"), 0, 0
     return "skip", _m("this action isn’t available yet"), 0, 0
@@ -1385,7 +1576,10 @@ def _mute_file():
 
 
 def _toast_get():
-    """ToastEnabled as it is now: 0, 1 or None (no value: Windows default, on)."""
+    """ToastEnabled as it is now: 0, 1 or None (no value: Windows default, on). macOS / Linux: None (there is no mute
+    there, and a stray mute.json must never stop the scheduler)."""
+    if _POSIX:
+        return None
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, TOAST_KEY) as k:
             return int(winreg.QueryValueEx(k, "ToastEnabled")[0])
@@ -1394,7 +1588,9 @@ def _toast_get():
 
 
 def _toast_set(v):
-    """Sets ToastEnabled (None removes the value). Raises OSError if it can't."""
+    """Sets ToastEnabled (None removes the value). Raises OSError if it can't. macOS / Linux: nothing to set."""
+    if _POSIX:
+        return
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, TOAST_KEY, 0, winreg.KEY_SET_VALUE) as k:
         if v is None:
             try:
@@ -1543,8 +1739,23 @@ def _sep():
     return {"zh": "，", "ja": "、"}.get(language(), ", ")
 
 
+def _unattended(item):
+    """macOS / Linux: an update a routine may install with nobody there: Homebrew's, or a Flatpak installed for this
+    user. Snap, the Mac App Store, a system-wide Flatpak and the system's packages ask for the password."""
+    mgr = (item.get("mgr") or item.get("source") or "").lower()
+    return mgr == "brew" or (mgr == "flatpak" and item.get("scope") == "user")
+
+
+def _idle_known():
+    """Whether idle_seconds() is a real reading (on macOS / Linux some desktops don't say: then "you used it" can't
+    stop a sleep, and it isn't taken for a yes)."""
+    return not _POSIX or _ask("idle_seconds") is not None
+
+
 def _after_power(what, r):
     """"When it finishes: sleep / shut down". Shutting down shows StellarHub's countdown (60 s, Postpone and Cancel)."""
+    if what == "off" and _POSIX:
+        return                  # Windows only (the editor doesn't offer it there)
     if what == "off":
         from . import powerctl
         powerctl.request("off", 60, source="routine", name=r.get("name", ""))
@@ -1552,10 +1763,14 @@ def _after_power(what, r):
         _say_notify(tc("autopilot", "StellarHub Scheduled Tasks"), tc("autopilot", "“{name}” finished. The PC will sleep in 60 s unless you use it.", name=r.get("name", "")))
         def later():
             end = time.time() + 60
+            watch = _idle_known()
             while time.time() < end:
-                if idle_seconds() < 2:
+                if watch and idle_seconds() < 2:
                     return
                 time.sleep(1)
+            if _POSIX:
+                _ask("sleep", (False, None))
+                return
             ctypes.windll.powrprof.SetSuspendState(False, False, False)
         threading.Thread(target=later, daemon=True).start()
 

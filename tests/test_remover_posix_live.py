@@ -48,7 +48,7 @@ class RemoverLive(unittest.TestCase):
 
     @unittest.skipUnless(MAC, "macOS")
     def test_mac_app_to_the_trash_and_leftovers_to_the_quarantine(self):
-        home = os.path.expanduser("~")
+        home = os.path.realpath(os.path.expanduser("~"))   # macOS: the runner's /var is /private/var
         bid = "org.stellarhub.live" + str(os.getpid())
         app = os.path.join(home, "Applications", TAG + ".app")
         write(os.path.join(app, "Contents", "Info.plist"), plistlib.dumps(
@@ -83,7 +83,7 @@ class RemoverLive(unittest.TestCase):
 
     @unittest.skipUnless(not MAC, "Linux")
     def test_linux_appimage(self):
-        home = os.path.expanduser("~")
+        home = os.path.realpath(os.path.expanduser("~"))   # macOS: the runner's /var is /private/var
         img = os.path.join(home, "Applications", TAG + "-1.0-x86_64.AppImage")
         write(img, b"\x7fELF" + b"0" * 100)
         os.chmod(img, 0o755)
@@ -117,7 +117,9 @@ class RemoverLive(unittest.TestCase):
         self.assertIn("xterm", sim["removes"])
         res = self.R.uninstall(Job(), "pkg|xterm", {"level": "safe"})
         self.assertFalse(res["still_registered"])
-        self.assertNotEqual(subprocess.run(["dpkg", "-s", "xterm"], capture_output=True).returncode, 0)
+        # apt-get remove keeps the settings: dpkg still knows the package ("config-files"), it is no longer installed
+        st = subprocess.run(["dpkg-query", "--show", "-f=${db:Status-Status}", "xterm"], capture_output=True, text=True)
+        self.assertNotEqual(st.stdout.strip(), "installed")
 
     @unittest.skipUnless(not MAC, "Linux")
     def test_linux_the_desktop_is_never_removed(self):
