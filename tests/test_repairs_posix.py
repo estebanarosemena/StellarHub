@@ -5,6 +5,7 @@ import unittest
 from unittest import mock
 
 from stellarhub.engine import optimizer_posix as O
+from stellarhub.platform.linux import power as LP
 from stellarhub.platform.linux import repairs as LR
 from stellarhub.platform.macos import repairs as MR
 from stellarhub.platform.posix import elevate as E
@@ -136,23 +137,30 @@ class LinuxParsers(unittest.TestCase):
         self.assertEqual(LR.parse_verify(""), {"changed": [], "config": [], "missing": [], "unreadable": 0})
 
     def test_list_per_family(self):
-        with mock.patch.object(P, "which", which), mock.patch.object(LR, "_resolved", return_value=True):
+        with mock.patch.object(P, "which", which), mock.patch.object(LR, "_resolved", return_value=True), \
+                mock.patch.object(LR, "_journal", return_value=True):
             with mock.patch.object(LR, "_family", return_value="deb"):
-                self.assertEqual([r["id"] for r in LR.available()], ["pkgs", "dpkg", "dns"])
+                self.assertEqual([r["id"] for r in LR.available()], ["pkgs", "dpkg", "dns", "logs", "pkgcache"])
                 self.assertEqual(LR.available()[0]["cmd"], "dpkg --verify")
+                self.assertEqual(LR.available()[-1]["cmd"], "apt-get clean")
             with mock.patch.object(LR, "_family", return_value="rpm"):
-                self.assertEqual([(r["id"], r["root"]) for r in LR.available()], [("pkgs", False), ("dns", True)])
+                self.assertEqual([(r["id"], r["root"]) for r in LR.available()],
+                                 [("pkgs", False), ("dns", True), ("logs", True), ("pkgcache", True)])
                 self.assertEqual(LR.available()[0]["cmd"], "rpm -Va --nomtime")
+                self.assertEqual(LR.steps("pkgcache"), [["/usr/bin/dnf", "clean", "packages"]])
             with mock.patch.object(LR, "_family", return_value="arch"):
                 self.assertEqual(LR.available()[0]["cmd"], "pacman -Qkk")
+                self.assertEqual(LR.steps("pkgcache"), [["/usr/bin/pacman", "-Sc", "--noconfirm"]])
         with mock.patch.object(P, "which", lambda n: None), mock.patch.object(LR, "_resolved", return_value=False), \
-                mock.patch.object(LR, "_family", return_value="deb"):
+                mock.patch.object(LR, "_journal", return_value=False), mock.patch.object(LR, "_family", return_value="deb"):
             self.assertEqual(LR.available(), [])
 
     def test_root_steps_are_absolute(self):
-        with mock.patch.object(P, "which", which), mock.patch.object(LR, "_resolved", return_value=True):
+        with mock.patch.object(P, "which", which), mock.patch.object(LR, "_resolved", return_value=True), \
+                mock.patch.object(LR, "_journal", return_value=True):
             self.assertEqual(LR.steps("dpkg"), [["/usr/bin/dpkg", "--configure", "-a"]])
             self.assertEqual(LR.steps("dns"), [["/usr/bin/resolvectl", "flush-caches"]])
+            self.assertEqual(LR.steps("logs"), [["/usr/bin/journalctl", "--vacuum-time=2weeks"]])
             self.assertIsNone(LR.steps("pkgs"))
 
 
@@ -172,6 +180,7 @@ class Engine(unittest.TestCase):
     def linux(self, fam="deb"):
         stack = [mock.patch.object(O._platform, "OS", "linux"), mock.patch.object(P, "which", which),
                  mock.patch.object(LR, "_resolved", return_value=True), mock.patch.object(LR, "_family", return_value=fam),
+                 mock.patch.object(LR, "_journal", return_value=True),
                  mock.patch.dict(os.environ, {"STELLARHUB_TEST_SUDO": ""}), mock.patch.object(E, "MAC", False)]
         for s in stack:
             s.start()
@@ -180,8 +189,23 @@ class Engine(unittest.TestCase):
     def test_list(self):
         self.linux()
         r = O.repair_list()
-        self.assertEqual([x["id"] for x in r["items"]], ["pkgs", "dpkg", "dns"])
+        self.assertEqual([x["id"] for x in r["items"]], ["pkgs", "dpkg", "dns", "logs", "pkgcache"])
         self.assertTrue(r["password"])
+
+    def test_logs_and_package_cache(self):
+        self.linux()
+        with mock.patch.object(P, "stream", return_value=(0, "Vacuuming done, freed 1.2G")) as st:
+            r = O.repair(Job(), "logs")
+        self.assertEqual(st.call_args[0][0], ["/usr/bin/pkexec", "/usr/bin/journalctl", "--vacuum-time=2weeks"])
+        self.assertIn("two weeks", r["msg"])
+        with mock.patch.object(P, "stream", return_value=(0, "")) as st, \
+                mock.patch.object(LR, "cache_size", side_effect=[250_000_000, 1_000_000]):
+            r = O.repair(Job(), "pkgcache")
+        self.assertEqual(st.call_args[0][0], ["/usr/bin/pkexec", "/usr/bin/apt-get", "clean"])
+        self.assertEqual(r["freed"], 249_000_000)
+        self.assertIn("249.0 MB", r["msg"])
+        with mock.patch.object(P, "stream", return_value=(126, "")), mock.patch.object(LR, "cache_size", return_value=5):
+            self.assertIn("permission", O.repair(Job(), "pkgcache")["error"])
 
     def test_unknown_and_unattended(self):
         self.linux("rpm")
@@ -207,6 +231,8 @@ class Engine(unittest.TestCase):
         self.assertIn("2 system files differ", r["msg"])
         self.assertIn("1 settings files", r["msg"])
         self.assertIn("/usr/share/doc/base-files/README", j.lines)
+        with mock.patch.object(P, "stream", return_value=(1, "missing     /usr/bin/x")):
+            self.assertIn("1 system file differs", O.repair(Job(), "pkgs")["msg"])
         with mock.patch.object(P, "stream", return_value=(0, "")):
             r = O.repair(Job(), "pkgs")
         self.assertFalse(r["warn"])
@@ -241,6 +267,81 @@ class Engine(unittest.TestCase):
         self.assertNotIn("error", r)
         with mock.patch.object(P, "stream", return_value=(1, "...could not be verified completely.")):
             self.assertTrue(O.repair(Job(), "disk")["warn"])
+
+
+
+PPD_LIST = """  performance:
+    CpuDriver:	intel_pstate
+    PlatformDriver:	platform_profile
+    Degraded:   no
+
+* balanced:
+    CpuDriver:	intel_pstate
+    PlatformDriver:	platform_profile
+
+  power-saver:
+    CpuDriver:	intel_pstate
+"""
+
+
+class Power(unittest.TestCase):
+    """Linux: power-profiles-daemon's profile; TLP / auto-cpufreq in charge means hands off."""
+
+    def fake(self, other=None, listing=PPD_LIST, set_code=0):
+        calls = []
+
+        def run(cmd, timeout=None, env=None):
+            calls.append(cmd)
+            if cmd[1:] == ["list"]:
+                return (0, listing, "") if listing is not None else (1, "", "not running")
+            if cmd[1] == "is-active":
+                return (0, "active\n", "") if other and cmd[2].startswith(other) else (3, "inactive\n", "")
+            if cmd[1] == "set":
+                return set_code, "", "" if not set_code else "boom"
+            raise AssertionError(cmd)
+        return calls, mock.patch.object(P, "run", run)
+
+    def test_parse(self):
+        self.assertEqual(LP.parse_profiles(PPD_LIST), (["performance", "balanced", "power-saver"], "balanced"))
+        self.assertEqual(LP.parse_profiles("* balanced:\n    Driver: placeholder\n\n  power-saver:\n"),
+                         (["balanced", "power-saver"], "balanced"))
+        self.assertEqual(LP.parse_profiles(""), ([], None))
+
+    def test_read_and_set(self):
+        calls, run = self.fake()
+        with mock.patch.object(P, "which", which), run:
+            self.assertEqual(LP.read(), {"tool": "ppd", "profiles": ["performance", "balanced", "power-saver"],
+                                         "active": "balanced", "other": None})
+            self.assertEqual(LP.set_profile("power-saver"), (True, ""))
+            self.assertIn(["/usr/bin/powerprofilesctl", "set", "power-saver"], calls)
+            self.assertEqual(LP.set_profile("turbo; rm -rf /")[0], False)       # only what the daemon listed
+        self.assertFalse([c for c in calls if c[1:2] == ["set"] and c[2] != "power-saver"])
+
+    def test_hands_off_when_tlp_is_in_charge(self):
+        calls, run = self.fake(other="tlp")
+        with mock.patch.object(P, "which", which), run:
+            self.assertEqual(LP.read()["other"], "TLP")
+            self.assertEqual(LP.set_profile("performance"), (False, "TLP"))
+        self.assertFalse([c for c in calls if "set" in c])
+
+    def test_no_daemon(self):
+        _calls, run = self.fake(listing=None)
+        with mock.patch.object(P, "which", which), run:
+            self.assertEqual(LP.read()["tool"], None)
+        with mock.patch.object(P, "which", lambda n: None):
+            self.assertEqual(LP.read(), {"tool": None, "profiles": [], "active": None, "other": None})
+
+    def test_engine(self):
+        _calls, run = self.fake(set_code=1)
+        with mock.patch.object(O._platform, "OS", "linux"), mock.patch.object(P, "which", which), run:
+            self.assertEqual(O.power_profile()["active"], "balanced")
+            with self.assertRaises(RuntimeError) as cm:
+                O.power_profile_set("performance")
+            self.assertIn("boom", str(cm.exception))
+        with mock.patch.object(O._platform, "OS", "macos"):
+            self.assertIsNone(O.power_profile()["tool"])
+            with self.assertRaises(RuntimeError):
+                O.power_profile_set("balanced")
 
 
 if __name__ == "__main__":

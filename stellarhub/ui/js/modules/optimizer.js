@@ -1341,6 +1341,11 @@ const REPAIRS_POSIX = HOST === 'macos' ? [
     log: [['Setting up libfoo1:amd64 (1.2-3) ...', .5], ['Processing triggers for man-db (2.12.0-4) ...', .9], [t('Interrupted package installs are finished.'), 1, 'ok']] },
   { id: 'dns', ic: 'wifi', t: t('Empty the DNS cache'), cmd: 'resolvectl flush-caches', d: t('Forgets the saved addresses of websites so they are looked up again.'), when: t("One site doesn't load after it moved, or a name still points to an old address."), dur: '5 s', pw: true,
     log: [[t('Emptying the DNS cache…'), .5], [t('DNS cache emptied.'), 1, 'ok']] },
+  /* (these two are here and not in Cleanup on purpose: Cleanup never asks for a password) */
+  { id: 'logs', ic: 'file', t: t('Shrink the system logs'), cmd: 'journalctl --vacuum-time=2weeks', d: t('Deletes the system’s log entries older than two weeks. The recent ones stay, for when something needs looking into.'), when: t('The disk is almost full and the system logs take a lot of it.'), dur: '10 s', pw: true,
+    log: [['Deleted archived journal /var/log/journal/…/system@…-0000000000001-….journal (128.0M).', .4], ['Vacuuming done, freed 384.0M of archived journals from /var/log/journal/….', .9], [t('System logs older than two weeks deleted.'), 1, 'ok']] },
+  { id: 'pkgcache', ic: 'package', t: t('Empty the package cache'), cmd: 'apt-get clean', d: t('Deletes the packages the package manager downloaded to install updates. Installed programs aren’t touched.'), when: t('The disk is almost full after many updates.'), dur: '10 s', pw: true,
+    log: [[t('Emptying the package cache…'), .5], [t('Package cache emptied ({size} freed).', { size: '612.4 MB' }), 1, 'ok']] },
 ];
 let repAvail = null;   /* the real computer's list ({items, password}), asked once */
 /* SFC, DISM and chkdsk report their own %; the rest move in fixed steps */
@@ -1463,8 +1468,48 @@ function renderRepair(el) {
 }
 
 /* ================= Performance ================= */
+/* Linux (4.3.0): only the power profile of power-profiles-daemon, the same switch as the desktop's power mode
+   (engine/optimizer_posix.power_profile, platform/linux/power.py). When TLP or auto-cpufreq is in charge it's only said. */
+let PPD = null;
+function renderPerformancePosix(el) {
+  el.classList.add('fill');
+  const NAMES = { 'power-saver': t('Efficiency'), balanced: t('Balanced'), performance: t('Best performance') };
+  const LOW = { 'power-saver': t('efficiency'), balanced: t('balanced'), performance: t('best performance') };
+  if (!REAL) PPD = PPD || { tool: 'ppd', profiles: ['performance', 'balanced', 'power-saver'], active: 'balanced', other: null };
+  if (!PPD) {
+    el.innerHTML = `<div class="pan" data-asm>${loadHead('performance')}</div>`;
+    SH.engine('optimizer', 'power_profile').then(r => { PPD = r || { tool: null, profiles: [] }; if (el.isConnected) renderPerformancePosix(el); })
+      .catch(() => { PPD = { tool: null, profiles: [] }; if (el.isConnected) renderPerformancePosix(el); });
+    return;
+  }
+  const order = ['power-saver', 'balanced', 'performance'].filter(x => (PPD.profiles || []).includes(x));
+  const ok = PPD.tool && !PPD.other && order.length;
+  const body = PPD.other ? t('{tool} manages power on this computer, so StellarHub leaves it alone.', { tool: PPD.other })
+    : !PPD.tool ? t('power-profiles-daemon isn’t running here, so there are no power profiles to choose.') : '';
+  el.innerHTML = `<div class="pf-wrap"><div class="pf"><div class="pan pf-c" data-asm>
+      <div class="pf-h"><span class="ri">${ic('bolt')}</span><div class="rt"><b>${t('Power profile')}</b><span>${t('The same switch as the power mode in the system’s settings.')}</span></div></div>
+      ${ok ? `<div class="pf-now"><span class="faint">${t('Now:')}</span> <b data-now="pp">${esc(NAMES[PPD.active] || PPD.active || '—')}</b></div>
+      <div class="pf-ctl"><div class="seg" data-k="pp"><span class="ind"></span>${order.map(o => `<button data-v="${o}"${PPD.active === o ? ' class="on"' : ''}>${NAMES[o]}</button>`).join('')}</div></div>` : `<p class="pf-d">${esc(body)}</p>`}
+      <p class="pf-d">${t('Efficiency saves battery and runs cooler; Best performance lets the processor run faster and uses more power. No password, and you can change it back at any time.')}</p>
+    </div></div></div>`;
+  requestAnimationFrame(() => $$('.seg', el).forEach(s => SH.placeSeg(s, true)));
+  if (el._pfClick) el.removeEventListener('click', el._pfClick);
+  el.addEventListener('click', el._pfClick = async e => {
+    const sb = e.target.closest('.seg button'); if (!sb || sb.classList.contains('on')) return;
+    const s = sb.parentElement, prevB = $('button.on', s), v = sb.dataset.v;
+    $$('button', s).forEach(x => x.classList.toggle('on', x === sb)); SH.placeSeg(s);
+    if (REAL) {
+      try { PPD = await eng('power_profile_set', v) || PPD; }
+      catch (err) { SH.toast(err.message, { kind: 'error' }); $$('button', s).forEach(x => x.classList.toggle('on', x === prevB)); SH.placeSeg(s); return; }
+      SH.logActivity(t('Power mode changed'), { sub: sb.textContent, ic: 'bolt', go: 'optimizer', tab: 'performance' });
+    } else PPD.active = v;
+    const n = $('[data-now="pp"]', el); if (n) n.textContent = NAMES[PPD.active] || PPD.active;
+    SH.toast(t('Power profile: {mode}.', { mode: LOW[PPD.active] || PPD.active }));
+  });
+}
 /* Every setting is Windows' own: it's read from where Windows stores it and changed there. No settings of our own. */
 function renderPerformance(el) {
+  if (POSIX) { renderPerformancePosix(el); return; }
   const P = DB.perf;
   const PM = [['efficiency', t('Efficiency')], ['balanced', t('Balanced')], ['best', t('Best performance')]];
   const VIS = [['auto', t('Let Windows choose')], ['appearance', t('Best appearance')], ['performance', t('Best performance')]];
@@ -1803,7 +1848,7 @@ function renderDebloat(el, ctx) {
 /* ================= module registration ================= */
 let modCtx = null;
 /* what each tab needs from Windows */
-const NEED = { clean: ['clean'], startup: ['startup', 'boot'], services: ['services'], registry: ['registry'], performance: ['performance'], debloat: ['dbApps', 'dbTweaks'] };
+const NEED = { clean: ['clean'], startup: ['startup', 'boot'], services: ['services'], registry: ['registry'], performance: POSIX ? [] : ['performance'], debloat: ['dbApps', 'dbTweaks'] };
 /* ---- analyses on demand ----
    Cleanup, Startup, Services and Registry are measurements: opening their tab reads nothing. They are measured when the
    user presses Analyze (on the tab, or on the Overview, which measures them all). Startup and Services can show their
@@ -1940,9 +1985,11 @@ SH.actions.add([
   { t: POSIX ? t('Empty the Trash and caches') : t('Empty the Recycle Bin and temporary files'), go: 'optimizer', tab: 'clean', ic: 'broom' },
   { t: t("Turn off services I don't use"), go: 'optimizer', tab: 'services', ic: 'service' },
   { t: t('Fix broken registry entries'), go: 'optimizer', tab: 'registry', ic: 'reg', when: regOn },
-  { t: t('Check Windows files (SFC)'), go: 'optimizer', tab: 'repair', ic: 'shield' },
-  { t: t('Reset the network and DNS'), go: 'optimizer', tab: 'repair', ic: 'wifi' },
-  { t: t('Change the power plan'), go: 'optimizer', tab: 'performance', ic: 'bolt' },
+  { t: t('Check Windows files (SFC)'), go: 'optimizer', tab: 'repair', ic: 'shield', os: 'windows' },
+  { t: t('Reset the network and DNS'), go: 'optimizer', tab: 'repair', ic: 'wifi', os: 'windows' },
+  { t: t('Empty the DNS cache'), go: 'optimizer', tab: 'repair', ic: 'wifi', os: 'posix' },
+  { t: t('Change the power plan'), go: 'optimizer', tab: 'performance', ic: 'bolt', os: 'windows' },
+  { t: t('Change the power profile'), go: 'optimizer', tab: 'performance', ic: 'bolt', os: 'posix' },
   { t: t('Remove preinstalled apps and ads'), go: 'optimizer', tab: 'debloat', ic: 'trash' },
 ]);
 })();

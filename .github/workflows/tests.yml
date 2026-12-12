@@ -238,7 +238,7 @@ jobs:
       # `sudo -n` standing in for the password window (STELLARHUB_TEST_SUDO); a routine still can't start them.
       - name: Repairs with the real system
         if: ${{ !cancelled() }}
-        timeout-minutes: 15
+        timeout-minutes: 25   # (dpkg --verify reads every installed file: ~9 min on ubuntu-latest)
         env:
           STELLARHUB_REPAIRS_LIVE: '1'
           STELLARHUB_TEST_SUDO: '1'

@@ -57,7 +57,8 @@ FEATURES = {
     "optimizer.services": "Super Optimizer > Services",
     "optimizer.registry": "Super Optimizer > Registry (the registry cleaner)",
     "optimizer.repair": "Super Optimizer > Repair (Windows: SFC, DISM, chkdsk, network; macOS / Linux since 4.3.0: their own checks)",
-    "optimizer.performance": "Super Optimizer > Performance (power plan, visual effects, background apps)",
+    "optimizer.performance": "Super Optimizer > Performance (power plan, visual effects, background apps; Linux since "
+                             "4.3.0: power-profiles-daemon's profile)",
     "optimizer.debloat": "Super Optimizer > Debloat (engine/debloat.py)",
     # Privacy & Security (4.3.0): Protection, Network and App permissions exist everywhere; these are Windows' only
     "privacy.tracking": "Privacy & Security > Tracking (Windows' telemetry and ads settings)",
@@ -95,7 +96,7 @@ _TABLE = {
     "macos": ({m: m in PORTABLE_MODULES or m in PHASE2_MODULES for m in MODULES}, dict(_POSIX_FEATURES)),
     # plan 2.6: hwmon gives the processor's (and the cards', the drives') temperatures without root
     "linux": ({m: m in PORTABLE_MODULES or m in PHASE2_MODULES for m in MODULES},
-              dict(_POSIX_FEATURES, **{"sensors.cpuTemp": True})),
+              dict(_POSIX_FEATURES, **{"sensors.cpuTemp": True, "optimizer.performance": True})),
 }
 
 # Every engine module (stellarhub/engine/<name>.py or package) -> what lets the interface call it through

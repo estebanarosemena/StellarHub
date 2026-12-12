@@ -7,7 +7,10 @@ and the user's systemd services). Cleanup and Startup never ask for the administ
 
 Repair (4.3.0, round 6): platform/<os>/repairs.py lists each system's checks and fixes; the ones that need root run
 as fixed commands behind the system's own password window (platform/posix/elevate.py), only when the user starts
-them here: a scheduled routine never gets them."""
+them here: a scheduled routine never gets them.
+
+Performance (4.3.0, round 6, Linux only): the power profile of power-profiles-daemon (platform/linux/power.py), no
+password; left alone when TLP or auto-cpufreq is in charge."""
 import os
 import re
 import subprocess
@@ -16,7 +19,8 @@ from ..i18n import tr
 from .. import platform as _platform
 from ..platform.posix import clean as P
 
-EXPORTS = {"startup_set", "boot_info", "startup_icons", "open_location", "open_startup_page", "repair_list"}
+EXPORTS = {"startup_set", "boot_info", "startup_icons", "open_location", "open_startup_page", "repair_list",
+           "power_profile", "power_profile_set"}
 JOBS = {"clean_scan", "clean", "startup_list", "repair"}
 
 _DESC_PATHS = 4
@@ -197,6 +201,13 @@ def repair_list():
     return {"items": _repairs().available(), "password": E.available()}
 
 
+def _size(b):
+    for unit, n in (("GB", 1e9), ("MB", 1e6), ("KB", 1e3)):
+        if b >= n:
+            return f"{b / n:.1f} {unit}"
+    return f"{int(b)} B"
+
+
 def _as_root(job, steps, done_msg):
     from ..platform.posix import elevate as E
     from ..platform.posix import packages as PK
@@ -226,7 +237,9 @@ def _verify_packages(job, R):
         return {"error": tr("The package check couldn't run.")}
     bad = len(r["changed"]) + len(r["missing"])
     msgs = []
-    if bad:
+    if bad == 1:
+        msgs.append(tr("1 system file differs from what its package installed. Reinstalling that package puts it back."))
+    elif bad:
         msgs.append(tr("{n} system files differ from what their packages installed. Reinstalling the package they "
                        "belong to puts them back.", n=bad))
     else:
@@ -286,7 +299,39 @@ def repair(job, rid, unattended=False):
     elif rid == "dns":
         job.progress(.1, tr("Emptying the DNS cache…"))
         res = _as_root(job, R.steps(rid), tr("DNS cache emptied."))
+    elif rid == "logs":
+        job.progress(.1, tr("Shrinking the system logs…"))
+        res = _as_root(job, R.steps(rid), tr("System logs older than two weeks deleted."))
+    elif rid == "pkgcache":
+        job.progress(.1, tr("Emptying the package cache…"))
+        before = R.cache_size()
+        res = _as_root(job, R.steps(rid), "")
+        if "error" not in res:
+            freed = max(0, before - R.cache_size())
+            res["msg"] = tr("Package cache emptied ({size} freed).", size=_size(freed))
+            res["freed"] = freed
     else:
         raise ValueError(rid)
     job.progress(1, tr("Done"))
     return res
+
+
+# ============================================================================================= Performance
+def power_profile():
+    """Linux: {tool, profiles, active, other} (platform/linux/power.py); elsewhere nothing to choose."""
+    if _platform.OS != "linux":
+        return {"tool": None, "profiles": [], "active": None, "other": None}
+    from ..platform.linux import power
+    return power.read()
+
+
+def power_profile_set(name):
+    """Changes the power profile and answers the new state; an error leaves the page's control where it was."""
+    if _platform.OS != "linux":
+        raise RuntimeError(tr("Couldn't change it."))
+    from ..platform.linux import power
+    ok, err = power.set_profile(str(name or ""))
+    if not ok:
+        raise RuntimeError(tr("{tool} manages power on this computer, so StellarHub leaves it alone.", tool=err)
+                           if err in ("TLP", "auto-cpufreq") else tr("The power profile didn't change: {error}", error=err))
+    return power.read()

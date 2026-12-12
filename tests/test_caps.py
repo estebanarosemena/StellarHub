@@ -99,7 +99,7 @@ class Capabilities(unittest.TestCase):
             f = caps.table(osn)["features"]
             for off in ("customChrome", "trayPanel", "admin", "settings.alwaysAdmin", "profiles", "cpuTempOffer",
                         "monitor.dns", "storage.fastScan", "health.restorePoints", "backups", "hangar.scope",
-                        "optimizer.services", "optimizer.registry", "optimizer.performance",
+                        "optimizer.services", "optimizer.registry",
                         "optimizer.debloat", "privacy.tracking", "privacy.persistence", "privacy.quickScan",
                         "remover.watch", "remover.hunter", "remover.restorePoint"):
                 self.assertFalse(f[off], (osn, off))
@@ -108,6 +108,8 @@ class Capabilities(unittest.TestCase):
             for on in ("widget", "autostart", "storage.restore", "health", "weekly", "monitor.batteryReport",
                        "selfUpdate", "optimizer.repair"):
                 self.assertTrue(f[on], (osn, on))
+            # (Performance on Linux only: power-profiles-daemon's profile; macOS has nothing to switch without root)
+            self.assertEqual(f["optimizer.performance"], osn == "linux")
             self.assertFalse(caps.has("anything.new", osn))
 
     def test_table_is_a_fresh_copy(self):

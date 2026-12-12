@@ -4,7 +4,8 @@ STELLARHUB_TEST_SUDO=1 (the runners have sudo without a password: `sudo -n` stan
 
 Each repair the runner has really runs through the engine the page calls: the read-only checks (the packages' files
 on Linux, the startup disk on macOS) and the ones that need root (empty the DNS cache; on Debian/Ubuntu finish
-interrupted installs, which is a no-op on a healthy runner). A routine still can't start a root one."""
+interrupted installs, which is a no-op on a healthy runner; shrink the journal; empty the package cache). A routine
+still can't start a root one."""
 import os
 import unittest
 
@@ -73,6 +74,13 @@ class RepairsLive(unittest.TestCase):
 
     def test_finish_interrupted_installs(self):
         self.run_one("dpkg")
+
+    def test_shrink_the_logs(self):
+        self.run_one("logs")
+
+    def test_empty_the_package_cache(self):
+        r, _j = self.run_one("pkgcache")
+        self.assertGreaterEqual(r["freed"], 0)
 
     def test_never_from_a_routine(self):
         rid = next((k for k, v in self.items.items() if v["root"]), None)

@@ -5,6 +5,10 @@
   apart, never guessed. Changed settings files (/etc) are normal and told apart.
 - "dpkg": finish package installs that were interrupted (dpkg --configure -a). Debian/Ubuntu family; password.
 - "dns": empty the DNS cache of systemd-resolved (resolvectl flush-caches). Password.
+- "logs": shrink the system's journal to its last two weeks (journalctl --vacuum-time=2weeks). Password.
+- "pkgcache": empty the package manager's cache of downloaded packages (apt-get clean, dnf clean packages,
+  pacman -Sc: only what isn't installed any more). Installed programs are never touched. Password.
+These two are here and not in Cleanup on purpose: Cleanup never asks for a password.
 Nothing here runs from a scheduled routine (engine/optimizer_posix.repair refuses it) and nothing reinstalls a
 package on its own: the check lists the packages, Program Updater / the terminal fixes them."""
 import os
@@ -79,6 +83,38 @@ def _resolved():
     return bool(P.which("resolvectl")) and os.path.isdir("/run/systemd/resolve")
 
 
+PKG_CACHE = {"deb": ("/var/cache/apt/archives",), "rpm": ("/var/cache/libdnf5", "/var/cache/dnf"),
+             "arch": ("/var/cache/pacman/pkg",)}
+
+
+def _journal():
+    return bool(P.which("journalctl")) and os.path.isdir("/var/log/journal")
+
+
+def _pkgclean(fam):
+    if fam == "deb" and P.which("apt-get"):
+        return [P.which("apt-get"), "clean"], "apt-get clean"
+    if fam == "rpm" and P.which("dnf"):
+        return [P.which("dnf"), "clean", "packages"], "dnf clean packages"
+    if fam == "arch" and P.which("pacman"):
+        return [P.which("pacman"), "-Sc", "--noconfirm"], "pacman -Sc"
+    return None, None
+
+
+def cache_size(fam=None):
+    """Bytes the package cache takes (what can be read without root; the folders are readable on the usual systems)."""
+    total = 0
+    for root in PKG_CACHE.get(fam or _family(), ()):
+        for dp, _dn, fns in os.walk(root, onerror=lambda e: None):
+            for f in fns:
+                try:
+                    st = os.lstat(os.path.join(dp, f))
+                except OSError:
+                    continue
+                total += st.st_size
+    return total
+
+
 def available():
     """The repairs this computer has: [{id, root, cmd}] (cmd: what the page shows in its console line)."""
     fam = _family()
@@ -90,6 +126,10 @@ def available():
         out.append({"id": "dpkg", "root": True, "cmd": "dpkg --configure -a"})
     if _resolved():
         out.append({"id": "dns", "root": True, "cmd": "resolvectl flush-caches"})
+    if _journal():
+        out.append({"id": "logs", "root": True, "cmd": "journalctl --vacuum-time=2weeks"})
+    if _pkgclean(fam)[0]:
+        out.append({"id": "pkgcache", "root": True, "cmd": _pkgclean(fam)[1]})
     return out
 
 
@@ -99,6 +139,11 @@ def steps(rid):
         return [[P.which("dpkg"), "--configure", "-a"]]
     if rid == "dns" and _resolved():
         return [[P.which("resolvectl"), "flush-caches"]]
+    if rid == "logs" and _journal():
+        return [[P.which("journalctl"), "--vacuum-time=2weeks"]]
+    if rid == "pkgcache":
+        cmd = _pkgclean(_family())[0]
+        return [cmd] if cmd else None
     return None
 
 
