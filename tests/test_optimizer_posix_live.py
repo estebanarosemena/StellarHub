@@ -72,6 +72,16 @@ class Cleanup(unittest.TestCase):
 
     def test_scan_then_clean(self):
         from stellarhub.engine import optimizer_posix as E
+        from stellarhub.platform.posix import clean as P
+        import psutil
+        t0 = time.monotonic()
+        iu = P.in_use_paths()
+        try:
+            cwd = psutil.Process(self.proc.pid).cwd()
+        except Exception as ex:
+            cwd = repr(ex)
+        print(f"\n   in use: {len(iu)} paths in {time.monotonic() - t0:.2f} s; ours: "
+              f"{ {k: v for k, v in iu.items() if TAG in k} }; the child's cwd: {cwd!r}; used: {self.used!r}", flush=True)
         t0 = time.monotonic()
         rows = {r["id"]: r for r in E.clean_scan(Job(), {"days": 7})}
         print(f"\n   scan: {len(rows)} categories in {time.monotonic() - t0:.1f} s", flush=True)
