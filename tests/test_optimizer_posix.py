@@ -143,6 +143,19 @@ class TempEntries(Tree):
         r = {x["name"]: x for x in P.temp_entries(self.p("c"), 7, [self.p("c", "old")])}
         self.assertEqual(r["old"]["status"], "excluded")
 
+    def test_in_use_under_the_folders_real_path(self):
+        """#68: macOS's $TMPDIR is /var/folders/…, a link to /private/var/folders/…, and psutil gives a program's
+        working folder resolved: the entry it uses is still in use, and a loose file it has open is kept."""
+        root, real = self.p("c"), self.p("private-c")
+        orig = os.path.realpath
+        with mock.patch.object(P.os.path, "realpath", side_effect=lambda x: real if x == root else orig(x)):
+            r = self.rows(in_use={os.path.join(real, "used"): "Python", os.path.join(real, "loose_old.bin"): "Python"})
+        self.assertEqual(r["used"]["status"], "in_use")
+        self.assertEqual(r["used"]["process"], "Python")
+        self.assertEqual(r["old"]["status"], "clean")
+        loose = r[P.tr(P.LOOSE)]
+        self.assertEqual((loose["files"], loose["kept"]), (0, 2))
+
 
 def cats_for(d):
     return {

@@ -352,10 +352,14 @@ def temp_entries(root, days=TEMP_GRACE_DAYS, exclude=(), in_use=None, cancel=Non
     if cancel and cancel():
         return []           # a folder cut short reads as old and empty: nothing half-measured may look cleanable
     users = _users_index(get_in_use())
+    # psutil gives a process's folders resolved (macOS: /private/var/folders/… for $TMPDIR's /var/folders/…, #68), so
+    # each entry is also looked up under the folder's real path
+    real = os.path.realpath(root)
+    used_by = users.get if real == root else (lambda p: users.get(p) or users.get(os.path.join(real, os.path.basename(p))))
     for (e, st), (files, size, newest, _) in zip(dirs, sizes):
         row = {"name": e.name, "path": e.path, "kind": "dir", "size": size, "files": files,
                "newest": max(newest, st.st_mtime)}
-        user = users.get(e.path)
+        user = used_by(e.path)
         if _excluded(e.path, exclude):
             row.update(status="excluded", reason=tr("You chose to always keep it"))
         elif user:
@@ -367,7 +371,7 @@ def temp_entries(root, days=TEMP_GRACE_DAYS, exclude=(), in_use=None, cancel=Non
         rows.append(row)
     for path, st in files_:
         loose["newest"] = max(loose["newest"], st.st_mtime)
-        if skip_loose or _excluded(path, exclude) or users.get(path) or now - st.st_mtime < limit:
+        if skip_loose or _excluded(path, exclude) or used_by(path) or now - st.st_mtime < limit:
             loose["kept"] += 1
             loose["keptSize"] += st.st_size
             continue
