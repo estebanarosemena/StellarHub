@@ -55,10 +55,10 @@ Everything works with **real data from your PC**, everything that changes the sy
 possible, and the interface is designed to be a pleasure to use: smooth animations, a configurable starfield and
 no cluttered screens.
 
-It runs on **Windows 10 and 11**, and since 4.0 also on **macOS** (Apple Silicon) and **Linux**. On a Mac or a Linux
-PC it has Home, Live Monitor, Storage Checker, Benchmark Testing, Device Tester and Program Updater (through Homebrew and the
-Mac App Store, or your distribution's packages, Flatpak and Snap); the modules that change Windows itself (drivers,
-uninstaller, optimizer, privacy, App Hangar, scheduled tasks) stay on Windows. See [macOS and Linux](#-macos-and-linux-40-first-version).
+It runs on **Windows 10 and 11**, and since 4.0 also on **macOS** (Apple Silicon) and **Linux**. Since 4.3 a Mac or a
+Linux PC has every module except Driver Updater, each with what that system allows: App Hangar through Homebrew or
+Flathub, Program Updater, Program Remover, Super Optimizer's Cleanup, Startup and Repair, Privacy & Security and
+Scheduled Tasks. See [macOS and Linux](#-macos-and-linux).
 
 ## 🌗 What's new in 3.0
 
@@ -111,9 +111,9 @@ dock icon):
 
 ## 🧩 Modules
 
-> On macOS and Linux: Home, Live Monitor, Storage Checker, Benchmark Testing, Device Tester and Program Updater. Driver Updater, Program Remover, Super Optimizer, Privacy &
-> Security, App Hangar and Scheduled Tasks work on Windows itself, so for now they are Windows only: they don't show
-> up in the dock there. Bringing them to macOS and Linux is being studied.
+> On macOS and Linux every module is there except Driver Updater (drivers come with the system there: macOS' own
+> updates, your distribution's kernel and firmware). Each section below says what a module does on a Mac and on Linux;
+> what only Windows has (the registry, services, Debloat, Windows' tracking settings…) doesn't show up there.
 
 ### ⌂ Home
 Your PC at a glance: the real model, its components as a **tile grid** or a **3D model** you can rotate, live
@@ -135,6 +135,11 @@ Standard, silent or forced uninstall; a **leftover scanner** with a confidence s
 a **quarantine** so everything can be undone; batch uninstall; **watched installs** (removes exactly what an
 installer created); and a hunter mode (point at a window to find out which program it belongs to).
 
+On a Mac it removes the apps in Applications (a Homebrew cask with `brew uninstall --cask`, any other app to the
+Trash) and looks for leftovers in ~/Library by the app's bundle id; on Linux, Flatpak and Snap apps, AppImages and
+your distribution's packages (simulated first: if removing one would take part of the system with it, StellarHub says
+so and does nothing). Leftovers go to the quarantine, where they can be put back.
+
 ### ↻ Program Updater
 App updates through **winget**, Windows Update, Microsoft Store, system components (.NET, Visual C++, WebView2…)
 and developer tools (pip, npm); on macOS through **Homebrew** and the Mac App Store (`mas`), with macOS updates
@@ -147,6 +152,13 @@ with Details, "Close X and retry" and "Open the installer"; App Hangar does the 
 Pick apps from a curated catalog of 150+ trusted programs (or search all of winget) and install them in one go,
 with real progress. Ready-made **kits** (Essentials, Gamer, Developer, Creator…), your own kits, and a short code to
 set up another PC the same way.
+
+On a Mac it installs with **Homebrew** (13 Mac-only apps such as Rectangle, Raycast, IINA and Stats join the
+catalog); on Linux with **Flathub** for your account (16 Linux-only apps such as Flatseal, Mission Center, Bottles and
+Lutris), and a few tools from your distribution (Git, Python, Node.js…). If Homebrew is missing, StellarHub opens
+Terminal with its official install command for you to paste; if Flatpak or Flathub are missing, it sets them up.
+Installers that ask for your password (some Mac apps ship a .pkg) open in Terminal instead: StellarHub never
+handles your password.
 
 ### ▦ Storage Checker
 An interactive map of what each folder takes up, WinDirStat style, with zoom and free space in view. As administrator it reads the NTFS master file table directly, so a full drive scan takes seconds. File types,
@@ -161,10 +173,23 @@ A **registry cleaner** exists too, but it is off by default (Microsoft doesn't u
 need one to stay fast): turn it on in Settings > General > Registry cleaner. It is never part of "Optimize everything".
 Its backups stay listed in Settings > Backups and restore either way.
 
+On a Mac and on Linux it has **Cleanup** (app and browser caches, logs and crash reports, thumbnails, your own
+temporary files and, only if you tick it, the Trash, with the same rules: recent files, open programs and your
+exclusions are kept, and nothing asks for a password), **Startup** (your launch agents, or your autostart entries and
+user services, turned off and on again), **Repair** (Linux: check the installed packages' files, finish interrupted
+installs, empty the DNS cache, shrink the system logs, empty the package cache; Mac: check the startup disk, empty the
+DNS cache) and, on Linux, **Performance** (the power profile). Repairs that need your password ask for it with the
+system's own window, only when you start them.
+
 ### ⛨ Privacy & Security
 A privacy and security score with plain-language findings: which apps used your camera, microphone or location and
 when, antivirus, firewall, Secure Boot, TPM, encryption and patch age, open ports and who can reach them, 20 Windows
 tracking settings with undo, and an audit of everything that starts on its own (tasks, services, browser extensions).
+
+On a Mac and on Linux it reads the system's protection (Mac: System Integrity Protection, Gatekeeper, FileVault, the
+firewall, security updates, XProtect; Linux: Secure Boot, disk encryption, the firewall, AppArmor or SELinux, pending
+updates and restarts), the app permissions (Mac: what you allowed in Privacy & Security; Linux: what each Flatpak app
+may use) and the network, and each finding opens the system's own page to fix it.
 
 ### ◷ Benchmark Testing
 Test every component or run them all for a **StellarHub Score**: processor (per core), graphics (WebGL scenes),
@@ -178,6 +203,11 @@ mouse, with a **CPS test**.
 ### ◎ Scheduled Tasks
 Maintenance tasks that run on their own: you choose when (a time, at startup, on unplugging, when space runs low…),
 under which conditions and what to do.
+
+On a Mac and on Linux routines run while StellarHub is open or hidden in the tray, with the same editor, calendar and
+log: cleanups, the Trash, old downloads, app updates that never ask for a password (Homebrew, Flatpak), looking for
+system updates, commands, opening and closing apps, sleep. What a desktop can't tell (how long it's been idle on some
+Wayland desktops, the Wi-Fi name on a Mac…) is shown as not available, with the reason.
 
 ## 🎛️ Also included
 
@@ -284,12 +314,13 @@ before changing a PC stays on that PC, so those changes can be undone there.
 > signature of the author, so you can check it is the original (see
 > [Verifying a download yourself](#verifying-a-download-yourself)).
 
-### ◇ macOS and Linux (4.0, first version)
+### ◇ macOS and Linux
 
-StellarHub 4.0 also runs on **macOS 13 or later on Apple Silicon** and on **64-bit Linux** (x86_64, glibc 2.35 or
-later: Ubuntu 22.04, Debian 12, Fedora, Arch and newer; X11 or Wayland). There it has Home, Live Monitor, Storage
-Checker, Benchmark Testing, Device Tester and Program Updater; the modules that change Windows itself stay on
-Windows.
+StellarHub also runs on **macOS 13 or later on Apple Silicon** and on **64-bit Linux** (x86_64, glibc 2.35 or
+later: Ubuntu 22.04, Debian 12, Fedora, Arch and newer; X11 or Wayland). Since 4.3 it has every module except Driver
+Updater there; what each one does on a Mac or on Linux is at the end of its section in [Modules](#-modules). What
+needs your password asks for it with the system's own window (pkexec on Linux, macOS' administrator prompt), only when
+you start it yourself: a scheduled task never does.
 
 | | File | Updates itself |
 |---|---|---|
@@ -532,8 +563,9 @@ designs/                   the early design explorations
 - [x] Light mode, Health over time, Gaming and Quiet profiles, Weekly report (3.0.0)
 - [x] macOS (Apple Silicon) and Linux: Home, Live Monitor, Storage Checker, Benchmark Testing, Device Tester and Program Updater (4.0.0)
 - [x] Vietnamese, the tenth language (4.2.0)
-- [ ] Driver Updater, Program Remover, Super Optimizer, Privacy & Security, App Hangar and Scheduled Tasks on macOS
-  and Linux (being studied)
+- [x] App Hangar, Program Remover, Super Optimizer (Cleanup, Startup, Repair; the power profile on Linux), Privacy &
+  Security and Scheduled Tasks on macOS and Linux (4.3.0)
+- [ ] Driver Updater on Linux: the drivers in use and firmware through fwupd (being studied)
 - [ ] Code-signed releases (SignPath Foundation)
 
 ## 🤝 Contributing
