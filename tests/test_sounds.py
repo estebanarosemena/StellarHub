@@ -804,8 +804,10 @@ class Wiring(unittest.TestCase):
     def test_the_loading_loop_follows_what_is_on_screen(self):
         out = self.run_js(r"""
           /* its own clock (#64): the timers sounds.js and core.js set from here on run in virtual time, in order, and
-             vtick(ms) moves that time on; a loaded CI runner (a 300 ms wait that is really 450) can't change the result */
-          let VT = performance.now(), QID = 0; const Q = [];
+             vtick(ms) moves that time on; a loaded CI runner (a 300 ms wait that is really 450) can't change the result.
+             It starts at a whole number: from a fractional start (1234.5678) "600 - 200" could come out as 399.99999…,
+             under the 400 ms the loop waits for, so it started one check late (about 1 run in 10) */
+          let VT = Math.ceil(performance.now()), QID = 0; const Q = [];
           globalThis.setTimeout = (fn, ms, ...a) => { const id = 1e6 + ++QID; Q.push({ id, at: VT + Math.max(0, +ms || 0), fn, a }); return id; };
           globalThis.clearTimeout = id => { const i = Q.findIndex(q => q.id === id); if (i >= 0) Q.splice(i, 1); };
           performance.now = () => FROZEN ?? VT;
