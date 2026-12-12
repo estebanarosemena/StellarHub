@@ -16,7 +16,7 @@ import importlib
 _cache = {}
 # 4.3.0: an engine module that is Windows code through and through has a file of its own for macOS and Linux, with the
 # same functions; the interface keeps calling it by its usual name
-POSIX_ENGINE = {"optimizer": "optimizer_posix"}
+POSIX_ENGINE = {"optimizer": "optimizer_posix", "privacy": "privacy_posix"}
 
 
 def module(name):

@@ -1,5 +1,5 @@
 /* StellarHub · Privacy & Security: what can see you, what is open and how well Windows protects you.
-   Real engine: stellarhub/engine/privacy.py. Outside the app it shows sample data shaped like what Python returns.
+   Real engine: stellarhub/engine/privacy.py (macOS / Linux: engine/privacy_posix.py). Outside the app it shows sample data shaped like what Python returns.
    Every area loads in parallel (jobs for the slow ones), the last result is cached by the engine so reopening is
    instant, and each change is backed up first and can be undone. */
 'use strict';
@@ -9,6 +9,11 @@ const t = SH.t;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const LOC = (SH.i18n && SH.i18n.locale) || 'en-US';
 const NOW = () => Date.now() / 1000;
+/* 4.3.0: on macOS and Linux the module is Protection, Network and App permissions (engine/privacy_posix.py: read-only,
+   each problem opens the system's own page); Tracking and Auto-starts are Windows' (caps privacy.tracking, .persistence) */
+const HOST = (SH.caps && SH.caps.os) || 'windows';
+const POSIX = HOST !== 'windows', MAC = HOST === 'macos';
+const OSN = () => SH.osName || 'Windows';
 
 SH.icons.add({
   pvpin: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
@@ -140,6 +145,56 @@ function sampleData() {
   recalcTracking(tracking);
   return { protection, permissions: perms, network, tracking, persistence };
 }
+/* macOS / Linux outside the app: engine/privacy_posix.py's shapes */
+function samplePosix() {
+  const n = NOW(), DAY = 86400;
+  const C = (id, title, state, detail, uri, w = 0, bad) => ({ id, title, state, detail, uri, w, bad: bad || title });
+  const checks = MAC ? [C('sip', t('System Integrity Protection'), 'ok', t("Keeps apps, even with your password, from changing macOS's own files.")),
+    C('gatekeeper', t('Gatekeeper'), 'ok', t('Only lets apps from the App Store and identified developers open without asking.'), 'x-apple.systempreferences:com.apple.preference.security'),
+    C('filevault', t('FileVault disk encryption'), 'warn', t('Anyone with the Mac in their hands could read your files.'), 'x-apple.systempreferences:com.apple.preference.security?FileVault', 8, t('FileVault is off')),
+    C('firewall', t('Firewall'), 'warn', t("Off: apps that accept connections can be reached from the network you're on."), 'x-apple.systempreferences:com.apple.preference.security?Firewall', 6, t('The firewall is off')),
+    C('updates', t('Automatic security updates'), 'ok', t('macOS checks for updates and installs security responses by itself.'), 'x-apple.systempreferences:com.apple.preferences.softwareupdate'),
+    C('patch', t('Last system update'), 'ok', t('{n} days ago', { n: 12 }), 'x-apple.systempreferences:com.apple.preferences.softwareupdate'),
+    C('xprotect', 'XProtect', 'ok', t('Version {v}, updated {n} days ago', { v: '5328', n: 4 }))]
+    : [C('secureboot', t('Secure Boot'), 'ok', t('Only signed software can start the system.')),
+      C('encryption', t('Disk encryption'), 'warn', t('Anyone with the computer in their hands could read your files. Encryption is chosen when installing.'), null, 6, t("The system's disk isn't encrypted")),
+      C('firewall', t('Firewall'), 'warn', t('{name} is installed but off.', { name: 'ufw' }), 'linux:firewall', 6, t('The firewall is off')),
+      C('lsm', t('App confinement'), 'ok', t('AppArmor is on.')),
+      C('patch', t('Last system update'), 'ok', t('{n} days ago', { n: 3 }), 'linux:updates'),
+      C('reboot', t('Restart pending'), 'warn', t('Updates are waiting for a restart to take effect.'), null, 4, t('Restart to finish installing updates')),
+      C('tpm', t('TPM security chip'), 'ok', t('TPM {v}', { v: '2' }))];
+  const protection = { admin: false, checks };
+  protection.findings = checks.filter(r => (r.state === 'warn' || r.state === 'bad') && r.w).map(r => F(r.id, 'protection', r.state, r.w, r.bad, r.detail, r.uri ? { uri: r.uri } : {}));
+  protection.passed = checks.filter(r => r.state === 'ok').map(r => r.title + ': ' + r.detail);
+  const A = (id, name, extra = {}) => ({ key: id, id, kind: MAC ? 'mac' : 'flatpak', name, icon: null, path: '', pub: id, gone: false, active: false, start: null, stop: null, value: 'Allow', granted: MAC ? n - 40 * DAY : null, ...extra });
+  const cap = (id, name, page, primary, apps) => ({ id, name, page, primary, apps, user: 'Allow', device: 'Allow', desktop: null, readable: true });
+  const pg = a => MAC ? 'x-apple.systempreferences:com.apple.preference.security?' + a : 'linux:flatseal';
+  const caps = MAC ? [cap('webcam', t('Camera'), pg('Privacy_Camera'), true, [A('us.zoom.xos', 'zoom.us'), A('com.hnc.Discord', 'Discord'), A('com.microsoft.teams2', 'Microsoft Teams', { value: 'Deny' })]),
+    cap('microphone', t('Microphone'), pg('Privacy_Microphone'), true, [A('us.zoom.xos', 'zoom.us'), A('com.hnc.Discord', 'Discord'), A('com.obsproject.obs-studio', 'OBS')]),
+    cap('graphicsCaptureProgrammatic', t('Screen recording'), pg('Privacy_ScreenCapture'), true, [A('com.obsproject.obs-studio', 'OBS')]),
+    cap('broadFileSystemAccess', t('Full Disk Access'), pg('Privacy_AllFiles'), true, [A('com.apple.Terminal', 'Terminal'), A('com.stellarhub.app', 'StellarHub')]),
+    cap('location', t('Location'), pg('Privacy_LocationServices'), true, []),
+    cap('accessibility', t('Accessibility'), pg('Privacy_Accessibility'), false, [A('com.knollsoft.Rectangle', 'Rectangle')])]
+    : [cap('webcam', t('Camera and other devices'), pg(), true, [A('com.obsproject.Studio', 'OBS Studio'), A('com.discordapp.Discord', 'Discord')]),
+      cap('microphone', t('Sound and microphone'), pg(), true, [A('com.discordapp.Discord', 'Discord'), A('com.spotify.Client', 'Spotify'), A('org.mozilla.firefox', 'Firefox')]),
+      cap('broadFileSystemAccess', t('All your files'), pg(), true, [A('com.visualstudio.code', 'Visual Studio Code')]),
+      cap('homeFolder', t('Your home folder'), pg(), false, [A('org.gimp.GIMP', 'GIMP'), A('org.libreoffice.LibreOffice', 'LibreOffice')]),
+      cap('network', t('Network'), pg(), false, [A('org.mozilla.firefox', 'Firefox'), A('com.spotify.Client', 'Spotify'), A('com.discordapp.Discord', 'Discord')])];
+  const permissions = { caps, missing: [], now: n, readable: true };
+  const broad = caps.find(c => c.id === 'broadFileSystemAccess');
+  permissions.findings = [F('perm-broadFileSystemAccess', 'permissions', 'info', 0, broad.apps.length === 1 ? t('1 app has: {cap}', { cap: broad.name }) : t('{n} apps have: {cap}', { n: broad.apps.length, cap: broad.name }),
+    broad.apps.map(a => a.name).join(', ') + '. ' + t('Check you know them: this permission sees a lot.'), { uri: broad.page })];
+  permissions.passed = [];
+  const L = (proto, port, scope, name, o = {}) => ({ proto, port, addr: scope === 'all' ? '0.0.0.0' : scope === 'local' ? '127.0.0.1' : '192.168.1.34', scope, pid: 1000 + port % 900, name, path: '', svc: [], known: null, system: false, ...o });
+  const network = { listen: MAC ? [L('TCP', 57621, 'all', 'Spotify'), L('TCP', 7000, 'all', 'ControlCenter', { system: true }), L('UDP', 5353, 'all', 'mDNSResponder', { system: true }), L('TCP', 3000, 'local', 'node'), L('TCP', 631, 'local', 'cupsd', { system: true })]
+      : [L('TCP', 57621, 'all', 'spotify'), L('TCP', 22, 'all', 'sshd', { system: true, known: 'SSH' }), L('UDP', 5353, 'all', 'avahi-daemon', { system: true }), L('TCP', 631, 'local', 'cupsd', { system: true }), L('TCP', 5432, 'local', 'postgres')],
+    apps: [{ name: MAC ? 'Brave Browser' : 'firefox', path: '', pids: [812], n: 18, public: 18, remotes: [{ ip: '142.250.200.110', port: 443, public: true }] },
+      { name: 'Discord', path: '', pids: [921], n: 4, public: 4, remotes: [{ ip: '162.159.135.234', port: 443, public: true }] }],
+    tmpUdp: 12, wifi: null, admin: false, hosts: { path: '/etc/hosts', readable: true, total: 0, blocks: 0, flagged: 0, entries: [] } };
+  network.findings = [F('listen', 'network', 'info', 2, t('1 app accepts connections from other devices'), (MAC ? 'Spotify' : 'spotify') + '. ' + t('Normal for games, sync and remote-access apps; check you know them.'))];
+  network.passed = [t('Hosts file without suspicious redirects')];
+  return { protection, permissions, network };
+}
 const nameList = (l, k = 3) => l.length <= k ? l.join(', ') : t('{list} and {n} more', { list: l.slice(0, k).join(', '), n: l.length - k });
 const fakeSha = s => { let h = 2166136261, o = ''; for (let k = 0; o.length < 64; k++) { for (const c of s + k) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; o += h.toString(16).padStart(8, '0'); } return o.slice(0, 64); };
 /* sample mode's stand-in for privacy.identity: the same shapes, a made-up SHA-256. A launcher's item is bound to its
@@ -202,7 +257,7 @@ function recalcTracking(tr) {
 }
 
 /* ================= data: cached first, then fresh, all areas in parallel ================= */
-const AREAS = ['protection', 'permissions', 'network', 'tracking', 'persistence'];
+const AREAS = POSIX ? ['protection', 'permissions', 'network'] : ['protection', 'permissions', 'network', 'tracking', 'persistence'];
 const AREA_N = { protection: t('Protection'), permissions: t('App permissions'), network: t('Network'), tracking: t('Tracking'), persistence: t('Auto-starts') };
 const AREA_IC = { protection: 'shield', permissions: 'eye', network: 'globe', tracking: 'pvradar', persistence: 'bolt' };
 const D = {}, TS = {}, ERR = {}, BUSY = {};
@@ -240,7 +295,7 @@ const LOADERS = {
 function load(area) {
   if (BUSY[area]) return BUSY[area];
   notify(area + ':busy');
-  const p = (REAL ? LOADERS[area]() : wait({ protection: 1300, permissions: 520, network: 900, tracking: 380, persistence: 1900 }[area] + Math.random() * 300).then(() => (SAMPLE ||= sampleData())[area]))
+  const p = (REAL ? LOADERS[area]() : wait({ protection: 1300, permissions: 520, network: 900, tracking: 380, persistence: 1900 }[area] + Math.random() * 300).then(() => (SAMPLE ||= POSIX ? samplePosix() : sampleData())[area]))
     .then(r => { if (r) setData(area, r); })
     .catch(e => { console.error('privacy', area, e); ERR[area] = e.message || String(e); notify(area); })
     .finally(() => { delete BUSY[area]; notify(area + ':idle'); });
@@ -283,9 +338,14 @@ function checkNow(toast) {
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#v-privacy [data-pv-check]'); if (b && !b.disabled) checkNow(); });
 /* a tab whose area was never checked: its layout stays underneath, covered by an invitation to check */
 const TAB_TXT = {
-  protection: () => t('The check reads Microsoft Defender, the firewall, User Account Control, Secure Boot and encryption. Nothing changes.'),
-  permissions: () => t('The check reads which apps can use the camera, the microphone and your location, and when they last did. Nothing changes.'),
-  network: () => t('The check reads the open ports, the connections of each app, the Wi-Fi security and the hosts file. Nothing changes.'),
+  protection: () => MAC ? t('The check reads System Integrity Protection, Gatekeeper, FileVault, the firewall and updates. Nothing changes.')
+    : POSIX ? t('The check reads Secure Boot, disk encryption, the firewall, AppArmor or SELinux and updates. Nothing changes.')
+    : t('The check reads Microsoft Defender, the firewall, User Account Control, Secure Boot and encryption. Nothing changes.'),
+  permissions: () => MAC ? t('The check reads which apps you allowed to use the camera, the microphone, the screen and your files. Nothing changes.')
+    : POSIX ? t('The check reads what each Flatpak app is allowed to use: devices, sound, your files and the network. Nothing changes.')
+    : t('The check reads which apps can use the camera, the microphone and your location, and when they last did. Nothing changes.'),
+  network: () => POSIX ? t('The check reads the open ports, the connections of each app and the hosts file. Nothing changes.')
+    : t('The check reads the open ports, the connections of each app, the Wi-Fi security and the hosts file. Nothing changes.'),
   tracking: () => t('The check reads the Windows settings that share data with Microsoft and advertisers. Nothing changes.'),
   persistence: () => t('The check reads the tasks, services, registry entries and browser extensions that start by themselves. Nothing changes.'),
 };
@@ -328,7 +388,7 @@ const fill = a => Math.max(.05, 1 - Math.min(1, lost(a) / 30));
 const tone = a => lost(a) >= 15 ? 'bad' : lost(a) >= 4 ? 'warn' : 'ok';
 const avatar = (name, icon, cls = 'pv-av') => icon ? `<span class="${cls}"><img src="${esc(icon)}" alt=""></span>` : `<span class="${cls} l">${esc((String(name || '?').replace(/[^\p{L}\p{N}]/gu, '')[0] || '?').toUpperCase())}</span>`;
 const skelRows = (n, cls = '') => `<div class="sk-rows pv-sk ${cls}">${Array.from({ length: n }, (_, i) => `<div class="sk-row"><div class="sk a" style="--dl:${i * .08}s"></div><div class="sk b" style="--w:${[46, 34, 52, 30, 41, 38, 49][i % 7]}%;--dl:${i * .08 + .04}s"></div><div class="sk c" style="--dl:${i * .08 + .08}s"></div></div>`).join('')}</div>`;
-const openUri = u => { if (!u) return; (REAL ? SH.engine('privacy', 'open_uri', u) : Promise.resolve(undefined)).then(r => { if (r === undefined || r === false) SH.toast(t('This opens Windows Settings from inside the app.')); }).catch(e => SH.toast(e.message, { kind: 'error' })); };
+const openUri = u => { if (!u) return; (REAL ? SH.engine('privacy', 'open_uri', u) : Promise.resolve(undefined)).then(r => { if (r === undefined || r === false) SH.toast(POSIX ? t('This opens the system settings from inside the app.') : t('This opens Windows Settings from inside the app.')); }).catch(e => SH.toast(e.message, { kind: 'error' })); };
 const logAct = (txt, o) => { if (REAL) SH.logActivity(txt, o); };
 const openLoc = p => { if (!p) return; if (!REAL) { SH.toast(t('This opens File Explorer from inside the app.')); return; } SH.engine('privacy', 'open_location', p).then(ok => { if (!ok) SH.toast(t('That file is no longer there.')); }).catch(e => SH.toast(e.message, { kind: 'error' })); };
 /* fade the content in when the data changes from skeleton to real; a quiet refresh otherwise */
@@ -338,7 +398,8 @@ function paintInto(el, html, fresh) {
 }
 const stamp = a => TS[a] ? (D[a] && D[a]._stale ? (loading(a) ? t('from {when}, updating…', { when: ago(TS[a]) }) : t('last checked {when}', { when: ago(TS[a]) })) : t('updated {when}', { when: ago(TS[a]) })) : loading(a) ? t('checking…') : t('not checked yet');
 let modCtx = null;
-const errBox = a => SH.emptyState({ art: 'error', title: t("Couldn't read from Windows"), text: esc(ERR[a] || ''), action: { label: t('Try again'), data: `data-retry="${a}"`, icon: 'restore' } });
+const readErr = () => POSIX ? t("Couldn't read from {os}", { os: OSN() }) : t("Couldn't read from Windows");
+const errBox = a => SH.emptyState({ art: 'error', title: readErr(), text: esc(ERR[a] || ''), action: { label: t('Try again'), data: `data-retry="${a}"`, icon: 'restore' } });
 document.addEventListener('click', e => { const b = e.target.closest('#v-privacy [data-retry]'); if (b) { SH.sound('refresh'); load(b.dataset.retry); } });
 
 /* ================= actions: fixes and undo ================= */
@@ -416,12 +477,15 @@ function startSweep() { paintBlips(); }
 /* the score as a gauge of 20 cells */
 const GAUGE_N = 20;
 const gaugeHTML = () => `<div class="pv-gauge" id="pvGauge">${Array.from({ length: GAUGE_N }, () => '<i></i>').join('')}</div>`;
-const LIVE_CAPS = [['webcam', 'camera', t('Camera')], ['microphone', 'mic', t('Microphone')], ['location', 'pvpin', t('Location')]];
+const LIVE_CAPS = [['webcam', 'camera', t('Camera')], ['microphone', 'mic', t('Microphone')],
+  MAC ? ['graphicsCaptureProgrammatic', 'display', t('Screen recording')] : POSIX ? ['broadFileSystemAccess', 'folder', t('All your files')] : ['location', 'pvpin', t('Location')]];
 function liveHTML() {
   const caps = D.permissions ? D.permissions.caps : null;
   return LIVE_CAPS.map(([id, icn, n]) => {
     const c = caps && caps.find(x => x.id === id); const act = c ? c.apps.filter(a => a.active) : [];
-    const sub = !caps ? '<span class="sk" style="display:block;height:8px;width:60%;margin-top:6px"></span>' : act.length ? esc(t('In use by {app}', { app: act.map(a => a.name).join(', ') })) : c && c.user === 'Deny' ? t('Blocked for all apps') : t('Not in use');
+    const nOk = c ? c.apps.filter(a => a.value === 'Allow').length : 0;
+    const sub = !caps ? '<span class="sk" style="display:block;height:8px;width:60%;margin-top:6px"></span>'
+      : POSIX ? (MAC && c && !c.readable ? t("Couldn't check") : nOk === 1 ? t('1 app allowed') : t('{n} apps allowed', { n: nOk })) : act.length ? esc(t('In use by {app}', { app: act.map(a => a.name).join(', ') })) : c && c.user === 'Deny' ? t('Blocked for all apps') : t('Not in use');
     return `<button class="pv-live${act.length ? ' on' : ''}" data-cap="${id}" title="${esc(n)}"><span class="pv-li">${ic(icn)}${act.length ? '<i class="pv-pulse"></i>' : ''}</span><span class="pv-lt"><b>${n}</b><span>${sub}</span></span></button>`;
   }).join('');
 }
@@ -439,7 +503,7 @@ function ovState() {
   const pending = AREAS.filter(a => !has(a));
   const fs = findings(), sc = score(), fixes = fs.filter(f => f.fix), nChanges = fixes.reduce((a, f) => a + (f.fix.kind === 'tracking' && Array.isArray(f.fix.arg) ? f.fix.arg.length : 1), 0);
   const busy = AREAS.some(loading);
-  if (pending.length === AREAS.length) return busy ? { title: t('Checking your PC…'), sub: t('Read-only: nothing changes while we look.') } : { title: t('Not checked yet'), sub: t('Check now to see how well Windows protects you. Read-only: nothing changes.') };
+  if (pending.length === AREAS.length) return busy ? { title: t('Checking your PC…'), sub: t('Read-only: nothing changes while we look.') } : { title: t('Not checked yet'), sub: POSIX ? t('Check now to see how well {os} protects you. Read-only: nothing changes.', { os: OSN() }) : t('Check now to see how well Windows protects you. Read-only: nothing changes.') };
   const title = pending.length && busy ? t('Checking your PC…') : sc >= 90 ? t('Well protected') : sc >= 75 ? t('Good, with a few things to look at') : sc >= 55 ? t('Some things need your attention') : t('Your PC needs attention');
   const sub = !fs.length ? t('Everything we checked is fine. Nothing to do.') : fixes.length ? (nChanges === 1 ? t('1 fix can be applied safely, and undone.') : t('{n} fixes can be applied safely, and undone.', { n: nChanges })) : t('Nothing can be fixed automatically; open each one to see what to do.');
   return { title, sub, fixes, nChanges };
@@ -454,7 +518,7 @@ function renderOverview(el, ctx) {
       <div class="pv-rcap faint">${t('The closer to the center, the more serious.')}</div>
       <div class="pv-sc"><b id="pvScore">0</b><span><em id="pvScoreL">${t('checking…')}</em>${gaugeHTML()}</span></div>
       <div class="pv-st" id="pvSt"></div><div class="pv-sub muted" id="pvSub"></div>
-      <button class="btn pri lg pv-cta" id="pvFixAll" disabled>${ic('sparkle')}<span>${t('Fix what is safe')}</span></button>
+      <button class="btn pri lg pv-cta" id="pvFixAll" disabled${POSIX ? ' hidden' : ''}>${ic('sparkle')}<span>${t('Fix what is safe')}</span></button>
     </div></div>`;
   el.addEventListener('click', async e => {
     const tb = e.target.closest("[data-gotab]"); if (tb) { ctx.setTab(tb.dataset.gotab); return; }
@@ -514,7 +578,7 @@ function paintOverview(first) {
   }
   const head = (stale && !busy ? SH.lastRun({ when: upd * 1000, title: t('Last check: {when}'), text: t('These results are from then. Check again to see how your PC is now.'), action: { label: t('Check again'), data: 'data-pv-check', icon: 'pvscan' }, cls: 'pv-lr' }) : '')
     + `<h4 class="pan-h">${t('What we found')} <em>${busy ? t('checking…') : upd && !stale ? t('updated {when}', { when: ago(upd) }) : ''}</em></h4>`;
-  const pend = pending.map(a => ERR[a] ? `<div class="pv-f info"><span class="pv-fi">${ic(AREA_IC[a])}</span><div class="pv-ft"><b>${AREA_N[a]}</b><span>${esc(t("Couldn't read from Windows"))}: ${esc(ERR[a])}</span></div><div class="pv-fa"><button class="btn sm ghost" data-retry="${a}">${t('Try again')}</button></div></div>`
+  const pend = pending.map(a => ERR[a] ? `<div class="pv-f info"><span class="pv-fi">${ic(AREA_IC[a])}</span><div class="pv-ft"><b>${AREA_N[a]}</b><span>${esc(readErr())}: ${esc(ERR[a])}</span></div><div class="pv-fa"><button class="btn sm ghost" data-retry="${a}">${t('Try again')}</button></div></div>`
     : !loading(a) ? `<div class="pv-f info"><span class="pv-fi">${ic(AREA_IC[a])}</span><div class="pv-ft"><b>${AREA_N[a]}</b><span>${t('Not checked yet')}</span></div></div>`
     : `<div class="pv-f pv-pend"><span class="pv-fi">${ic(AREA_IC[a])}</span><div class="pv-ft"><b>${esc(t('Checking: {area}', { area: AREA_N[a] }))}</b><span class="sk" style="width:${36 + (a.length * 7) % 30}%"></span></div></div>`).join('');
   const ok = !fs.length && !pending.length ? `<div class="pv-allok">${ic('shield')}<div><b>${t('Everything is fine')}</b><span>${t('No problems found in protection, permissions, network, tracking or auto-starts.')}</span></div></div>` : '';
@@ -553,7 +617,8 @@ async function runPlan() {
 }
 
 /* ================= App permissions ================= */
-const CAP_IC = { webcam: 'camera', microphone: 'mic', location: 'pvpin', contacts: 'user', appointments: 'calendar', documentsLibrary: 'folder', picturesLibrary: 'folder', videosLibrary: 'folder', musicLibrary: 'folder', broadFileSystemAccess: 'folder', graphicsCaptureProgrammatic: 'display', graphicsCaptureWithoutBorder: 'display', userNotificationListener: 'bell', radios: 'wifi', bluetooth: 'wifi', bluetoothSync: 'wifi', userAccountInformation: 'user', email: 'file', chat: 'file', systemAIModels: 'sparkle', gazeInput: 'eye', phoneCall: 'mic', phoneCallHistory: 'clock', userDataTasks: 'list', appDiagnostics: 'gear' };
+const CAP_IC = { webcam: 'camera', microphone: 'mic', location: 'pvpin', contacts: 'user', appointments: 'calendar', documentsLibrary: 'folder', picturesLibrary: 'folder', videosLibrary: 'folder', musicLibrary: 'folder', broadFileSystemAccess: 'folder', graphicsCaptureProgrammatic: 'display', graphicsCaptureWithoutBorder: 'display', userNotificationListener: 'bell', radios: 'wifi', bluetooth: 'wifi', bluetoothSync: 'wifi', userAccountInformation: 'user', email: 'file', chat: 'file', systemAIModels: 'sparkle', gazeInput: 'eye', phoneCall: 'mic', phoneCallHistory: 'clock', userDataTasks: 'list', appDiagnostics: 'gear',
+  accessibility: 'user', inputMonitoring: 'eye', automation: 'gear', homeFolder: 'folder', network: 'globe' };
 const VAL = { Allow: ['ok', t('Allowed')], Deny: ['', t('Denied')], Prompt: ['warn', t('Asks')] };
 let selCap = 'webcam', permEl = null, showAllCaps = false;
 /* the apps of a capability sort by a column (SH.sortable, 'privacy.permissions'); the usual order is the engine's.
@@ -562,7 +627,7 @@ const permLen = a => a.active ? NOW() - (a.start || NOW()) : a.start && a.stop ?
 const permVal = (c, a) => a.kind === 'np' ? (c.desktop || 'Allow') : a.value;
 const ACCESS_RANK = { Allow: 3, Prompt: 2, Deny: 1 };
 let permSort = null;
-const mkPermSort = () => SH.sortable({ app: { get: a => a.name }, last: { get: a => a.active ? NOW() + 1 : a.start, type: 'num' },
+const mkPermSort = () => SH.sortable({ app: { get: a => a.name }, last: { get: a => POSIX ? a.granted : a.active ? NOW() + 1 : a.start, type: 'num' },
   len: { get: a => a.start ? permLen(a) : null, type: 'num' }, access: { get: a => ACCESS_RANK[permVal(permCap() || {}, a)], type: 'num' } },
 { key: 'privacy.permissions', onChange: () => paintCapDetail(false, true) });
 const permCap = () => has('permissions') ? D.permissions.caps.find(x => x.id === selCap) : null;
@@ -571,6 +636,7 @@ function capSub(c) {
   const n = c.apps.length;
   if (!n) return t('No app has asked');
   const apps = n === 1 ? t('1 app') : t('{n} apps', { n });
+  if (POSIX) return apps;             /* macOS / Linux say who has it, not when it was used */
   return used.length ? t('{apps} · last used {when}', { apps, when: ago(used[0].start) }) : t('{apps} · never used', { apps });
 }
 function renderPermissions(el) {
@@ -605,20 +671,23 @@ function paintCapDetail(animate, reorder) {
   const act = c.apps.filter(a => a.active);
   const st = (v, yes, no) => v === 'Deny' ? `<span class="pv-dot off"></span>${no}` : `<span class="pv-dot"></span>${yes}`;
   const head = `<div class="pv-ch"><span class="pv-big">${ic(CAP_IC[c.id] || 'sliders')}</span><div class="pv-cht"><b>${esc(c.name)}</b>
-      <span>${c.device === 'Deny' ? `<span class="pv-dot off"></span>${t('Turned off for the whole device')}` : `${st(c.user, t('Apps can ask for it'), t('Off for apps'))}${c.desktop != null ? `<i class="pv-sep"></i>${st(c.desktop, t('Desktop apps can use it'), t('Off for desktop apps'))}` : ''}`}</span></div>
-      <button class="btn sec" data-uri="${esc(c.page)}">${ic('external')}${t('Manage in Windows Settings')}</button></div>`;
+      <span>${POSIX ? esc(MAC ? (c.readable ? t('The apps you allowed or denied, as macOS keeps them.') : D.permissions.readable ? t('macOS shows this list only in System Settings.') : t('macOS only lets apps with Full Disk Access read this list.'))
+        : t('Flatpak apps that have it. Apps installed another way are not confined.')) : c.device === 'Deny' ? `<span class="pv-dot off"></span>${t('Turned off for the whole device')}` : `${st(c.user, t('Apps can ask for it'), t('Off for apps'))}${c.desktop != null ? `<i class="pv-sep"></i>${st(c.desktop, t('Desktop apps can use it'), t('Off for desktop apps'))}` : ''}`}</span></div>
+      <button class="btn sec" data-uri="${esc(c.page)}">${ic('external')}${MAC ? t('Manage in System Settings') : POSIX ? t('Open Flatseal') : t('Manage in Windows Settings')}</button></div>`;
   const banner = act.length ? `<div class="pv-now">${ic(CAP_IC[c.id] || 'eye')}<i class="pv-pulse"></i><div><b>${esc(t('In use now by {app}', { app: act.map(a => a.name).join(', ') }))}</b><span>${esc(act[0].start ? t('In use for {time}', { time: dur(NOW() - act[0].start) }) : '')}</span></div></div>` : '';
   const row = a => {
     const v = VAL[permVal(c, a)]; const len = permLen(a);
-    const sub = a.kind === 'np' ? (a.gone ? t('Desktop app, no longer installed') : (a.pub ? esc(a.pub) + ' · ' : '') + t('Desktop app')) : (a.pub ? esc(a.pub) + ' · ' : '') + t('Store app');
+    const sub = a.kind === 'mac' ? esc(a.id) : a.kind === 'flatpak' ? esc(a.pub) + ' · Flatpak' : a.kind === 'np' ? (a.gone ? t('Desktop app, no longer installed') : (a.pub ? esc(a.pub) + ' · ' : '') + t('Desktop app')) : (a.pub ? esc(a.pub) + ' · ' : '') + t('Store app');
     return `<div class="pv-ar${a.active ? ' live' : ''}${a.gone ? ' gone' : ''}">${avatar(a.name, a.icon)}<div class="pv-at"><b>${esc(a.name)}</b><span title="${esc(a.path || '')}">${sub}</span></div>
-      <span class="pv-aw">${a.active ? `<span class="pv-inuse"><i class="pv-pulse"></i>${t('In use now')}</span>` : a.start ? esc(ago(a.start)) : `<span class="faint">${t('Never used')}</span>`}</span>
-      <span class="pv-ad">${len != null && a.start ? esc(dur(len)) : '<span class="faint">—</span>'}</span>
+      <span class="pv-aw">${POSIX ? (a.granted ? esc(ago(a.granted)) : '') : a.active ? `<span class="pv-inuse"><i class="pv-pulse"></i>${t('In use now')}</span>` : a.start ? esc(ago(a.start)) : `<span class="faint">${t('Never used')}</span>`}</span>
+      <span class="pv-ad">${POSIX ? '' : len != null && a.start ? esc(dur(len)) : '<span class="faint">—</span>'}</span>
       <span class="pv-av2">${v ? `<span class="chip ${v[0]}">${v[1]}</span>` : '<span class="faint">—</span>'}</span>
       <span class="pv-ax">${a.path && !a.gone ? `<button class="iconbtn" data-loc="${esc(a.path)}" title="${t('Open file location')}" aria-label="${t('Open file location')}">${ic('folder')}</button>` : ''}</span></div>`;
   };
   const rows = c.apps.length ? permSort.sort(c.apps).map(row).join('') : '';
-  const list = c.apps.length ? `<div class="pv-acols">${permSort.th('app', t('App'))}${permSort.th('last', t('Last used'))}${permSort.th('len', t('Duration'))}${permSort.th('access', t('Access'))}<span></span></div><div class="pv-alist">${rows}</div>`
+  const list = c.apps.length ? `<div class="pv-acols">${permSort.th('app', t('App'))}${POSIX && !MAC ? '<span></span>' : permSort.th('last', MAC ? t('Changed') : t('Last used'))}${POSIX ? '<span></span>' : permSort.th('len', t('Duration'))}${permSort.th('access', t('Access'))}<span></span></div><div class="pv-alist">${rows}</div>`
+    : POSIX && MAC && !c.readable ? `<div class="pv-empty">${ic('lock')}<div><b>${D.permissions.readable ? t('macOS shows this list only in System Settings.') : t('Give StellarHub Full Disk Access to see the list')}</b><span>${t('Or open this permission in System Settings to see it there.')}</span></div></div>`
+    : POSIX ? `<div class="pv-empty">${ic('check')}<div><b>${t('No app has this permission')}</b><span>${MAC ? t('When you allow an app, it shows up here.') : t('Flatpak apps that ask for it show up here.')}</span></div></div>`
     : `<div class="pv-empty">${ic('check')}<div><b>${t('No app has used it')}</b><span>${t('When an app asks for it, it will show up here with the time it used it.')}</span></div></div>`;
   const html = head + banner + list;
   if (el.dataset.sig === html) return;
@@ -672,9 +741,21 @@ function renderProtection(el) {
   paintProt(true);
   on(a => { if (a === 'protection') paintProt(); });
 }
+const CHECK_IC = { sip: 'shield', gatekeeper: 'shield', filevault: 'lock', encryption: 'lock', firewall: 'globe', updates: 'updater',
+  patch: 'updater', xprotect: 'shield', secureboot: 'shield', lsm: 'shield', reboot: 'updater', tpm: 'lock' };
+const CHECK_CHIP = { ok: ['ok', () => t('Looks fine')], warn: ['warn', () => t('Review')], bad: ['bad', () => t('Needs attention')], unknown: ['', () => t("Couldn't check")], info: ['', () => '—'] };
+function paintProtPosix(box, first) {
+  const rows = D.protection.checks || [];
+  const html = `<div class="pv-pgrid">${rows.map(r => { const c = CHECK_CHIP[r.state] || CHECK_CHIP.unknown;
+    return protCard(r.id, CHECK_IC[r.id] || 'shield', esc(r.title), chipOf(c[0], c[1]()), `<p class="pv-d">${esc(r.detail)}</p>`,
+      r.uri ? openBtn(r.uri, MAC ? t('Open in System Settings') : t('Open settings')) : ''); }).join('')}</div>`;
+  if (box.dataset.sig === html) return;
+  const fresh = !box.dataset.sig; box.dataset.sig = html; paintInto(box, html, fresh && !first);
+}
 function paintProt(first) {
   const box = protEl && $('#pvProt', protEl); if (!box) return;
   if (!has('protection')) { box.innerHTML = ERR.protection ? errBox('protection') : `<div class="pv-pgrid">${Array.from({ length: 6 }, (_, i) => `<div class="pan pv-pc sk-card"><div class="pv-pch"><span class="ri sk"></span><div class="sk" style="height:12px;width:40%"></div></div>${skelRows(3, 'tight')}</div>`).join('')}</div>`; return; }
+  if (POSIX) { paintProtPosix(box, first); return; }
   const P = D.protection, d = P.defender || {}, fw = P.firewall || {}, ss = P.smartscreen || {};
   const fixBtn = (k, label, adm) => `<button class="btn sm pri" data-fixk="${k}">${ic('wrench')}${label}</button>${adm && !state.admin ? `<span class="chip warn">${t('Administrator')}</span>` : ''}`;
   const act = (P.av || []).filter(a => a.on);
@@ -778,13 +859,13 @@ function paintNet(animate) {
   }
   delete top.dataset.sk;
   const exp = N.listen.filter(x => x.scope !== 'local'), own = exp.filter(x => !x.system), conns = N.apps.reduce((a, x) => a + x.n, 0);
-  const topHtml = `<div class="pv-nstats"><div><b class="big ${own.length ? 'warn' : ''}">${own.length}</b><span>${t('Your apps open to others')}</span></div><div><b class="big">${exp.length - own.length}</b><span>${t('Windows services open to others')}</span></div>
+  const topHtml = `<div class="pv-nstats"><div><b class="big ${own.length ? 'warn' : ''}">${own.length}</b><span>${t('Your apps open to others')}</span></div><div><b class="big">${exp.length - own.length}</b><span>${POSIX ? t('System services open to others') : t('Windows services open to others')}</span></div>
     <div><b class="big">${N.listen.length - exp.length}</b><span>${t('Only reachable from this PC')}</span></div><div><b class="big">${conns}</b><span>${esc(t('Connections from {n} apps', { n: N.apps.length }))}</span></div></div>
     <div class="pv-nref"><span class="pv-livetag"><i></i>${t('Live')}</span><span class="faint">${esc(stamp('network'))}</span><button class="btn ghost sm" id="pvNetRef"${loading('network') ? ' disabled' : ''}>${ic('updater')}${t('Refresh')}</button></div>`;
   if (top.dataset.sig !== topHtml) { top.dataset.sig = topHtml; top.innerHTML = topHtml; }
   const rows = portSort.sort(netFilter === 'open' ? exp : N.listen);
   $('#pvPortN', netEl).textContent = String(rows.length);
-  const portRow = x => { const s = SCOPE[x.scope]; return `<div class="pv-port${x.system ? ' sys' : ''}"><div class="pv-pn">${avatar(x.name, x.icon, 'pv-av sm')}<div class="pv-at"><b>${esc(x.name)}</b><span>${x.svc && x.svc.length ? esc(x.svc.join(', ')) : x.system ? t('Part of Windows') : esc(t('Process {pid}', { pid: x.pid }))}</span></div></div>
+  const portRow = x => { const s = SCOPE[x.scope]; return `<div class="pv-port${x.system ? ' sys' : ''}"><div class="pv-pn">${avatar(x.name, x.icon, 'pv-av sm')}<div class="pv-at"><b>${esc(x.name)}</b><span>${x.svc && x.svc.length ? esc(x.svc.join(', ')) : x.system ? (POSIX ? t('Part of the system') : t('Part of Windows')) : esc(t('Process {pid}', { pid: x.pid }))}</span></div></div>
     <span class="pv-pp"><b>${x.port}</b><em>${x.proto}</em>${x.known ? `<span class="chip">${esc(x.known)}</span>` : ''}</span><span class="pv-ps2">${x.scope === 'all' && x.system ? `<span class="chip">${s[1]}</span>` : `<span class="chip ${s[0]}">${s[1]}</span>`}</span></div>`; };
   const ph = rows.length ? rows.map(portRow).join('') : `<div class="pv-empty">${ic('check')}<div><b>${t('Nothing is open to other devices')}</b><span>${t('Every listening port is only reachable from this PC.')}</span></div></div>`;
   const pl = $('#pvPorts', netEl); if (pl.dataset.sig !== ph) { const fresh = !pl.dataset.sig || animate; pl.dataset.sig = ph; paintInto(pl, ph, fresh); }
@@ -798,7 +879,7 @@ function paintNet(animate) {
   const wl = WL[w.level] || ['', '—'];
   const CAT = { public: t('Public network'), private: t('Private network'), domain: t('Domain network') };
   const wh = `<div class="pv-pch"><span class="ri">${ic('wifi')}</span><b>Wi-Fi</b>${w.connected ? chipOf(wl[0], wl[1]) : ''}</div>${w.connected ? `<div class="pv-lns">${line(t('Network'), esc(w.ssid || t('Hidden by Windows')))}${line(t('Security'), esc(w.auth === 'Open' ? t('None (open)') : [w.auth, w.cipher].filter(Boolean).join(' · ') || '—'), wl[0])}${w.category ? line(t('Profile'), CAT[w.category] || esc(w.category)) : ''}</div>${w.category === 'public' ? `<p class="pv-note">${t('Public profile: other devices on this network cannot see your PC.')}</p>` : w.category === 'private' ? `<p class="pv-note">${t('Private profile: devices on this network can find your PC. Use it only at home or work.')}</p>` : ''}` : `<p class="muted pv-d">${w.denied ? t('Windows hides the Wi-Fi details from apps without location access.') : t('Not connected to Wi-Fi.')}</p>`}`;
-  const we = $('#pvWifi', netEl); if (we.dataset.sig !== wh) { we.dataset.sig = wh; we.innerHTML = wh; }
+  const we = $('#pvWifi', netEl); we.hidden = POSIX; if (we.dataset.sig !== wh) { we.dataset.sig = wh; we.innerHTML = wh; }
   const h = N.hosts || {}; const flagged = (h.entries || []).filter(e => e.level !== 'info');
   const LV = { bad: 'bad', warn: 'warn', info: '' };
   const hh = `<div class="pv-pch"><span class="ri">${ic('pvfile')}</span><b>${t('Hosts file')}</b>${h.readable === false ? '' : flagged.some(e => e.level === 'bad') ? chipOf('bad', t('Redirects')) : flagged.length ? chipOf('warn', t('Review')) : chipOf('ok', t('Looks fine'))}</div>
@@ -1177,7 +1258,7 @@ SH.actions.add([
   { t: t('Which apps used my camera or microphone'), go: 'privacy', tab: 'permissions', ic: 'camera' },
   { t: t('Turn off Windows tracking and ads'), go: 'privacy', tab: 'tracking', ic: 'pvradar' },
   { t: t('Open ports and network connections'), go: 'privacy', tab: 'network', ic: 'globe' },
-  { t: t('Scan for threats with Microsoft Defender'), go: 'privacy', tab: 'protection', ic: 'shield' },
+  { t: t('Scan for threats with Microsoft Defender'), go: 'privacy', tab: 'protection', ic: 'shield', when: () => !POSIX },
   { t: t('What starts by itself'), go: 'privacy', tab: 'persistence', ic: 'bolt' },
 ]);
 })();

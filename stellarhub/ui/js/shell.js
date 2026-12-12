@@ -743,7 +743,7 @@ const SECTIONS = [['look', SH.t('Appearance'), 'palette'], ['language', SH.t('La
 const OWN_FILE = new Set(['profiles', 'perf']);
 /* 4.0.0: sections of things this system may not have (SH.caps); hidden there, with their palette entries. The Windows
    tools (settings.tools) are Windows' own; that key is not in caps.py, so it exists on Windows only */
-const SEC_CAP = { profiles: 'profiles', widget: 'widget', tools: 'settings.tools', backups: 'backups', privacy: 'privacy', admin: 'admin', updates: 'selfUpdate' };
+const SEC_CAP = { profiles: 'profiles', widget: 'widget', tools: 'settings.tools', backups: 'backups', privacy: 'privacy.persistence', admin: 'admin', updates: 'selfUpdate' };
 const secCap = id => !SEC_CAP[id] || SH.has(SEC_CAP[id]);
 const isWin = () => SH.caps.os === 'windows';
 const seg = (key, opts) => `<div class="seg" data-key="${key}"><span class="ind"></span>${opts.map(([v, l]) => `<button data-v="${v}"${String(S()[key]) === v ? ' class="on"' : ''}>${l}</button>`).join('')}</div>`;
@@ -1487,10 +1487,11 @@ addEventListener('keydown', e => {
    when the table hides something ('caps' is never emitted on Windows: nothing changes there). A module may also say
    what it is in this system's words (TAB_NAME: a tab's name; MOD_DESC: its description), e.g. the Program Updater's
    Windows tab is the system's own updates on macOS and Linux. */
-const TAB_CAP = { monitor: { health: 'monitor.health' }, updater: { store: 'updater.store', runtimes: 'updater.components', dev: 'updater.dev' }, optimizer: { services: 'optimizer.services', registry: 'optimizer.registry', repair: 'optimizer.repair', performance: 'optimizer.performance', debloat: 'optimizer.debloat' } };
+const TAB_CAP = { monitor: { health: 'monitor.health' }, updater: { store: 'updater.store', runtimes: 'updater.components', dev: 'updater.dev' }, optimizer: { services: 'optimizer.services', registry: 'optimizer.registry', repair: 'optimizer.repair', performance: 'optimizer.performance', debloat: 'optimizer.debloat' }, privacy: { tracking: 'privacy.tracking', persistence: 'privacy.persistence' } };
 const TAB_NAME = { updater: { windows: [() => !SH.has('updater.winget'), () => SH.t('System')] } };
 const MOD_DESC = { updater: [() => !SH.has('updater.winget'), () => SH.t('Your apps and the system up to date, in a single queue.')],
-  optimizer: [() => !SH.has('optimizer.services'), () => SH.t('Clean caches and junk files and choose what starts with you. Every change can be undone.')] };
+  optimizer: [() => !SH.has('optimizer.services'), () => SH.t('Clean caches and junk files and choose what starts with you. Every change can be undone.')],
+  privacy: [() => !SH.has('privacy.tracking'), () => SH.t('What can see you, what is open and how well {os} protects you.', { os: SH.osName })] };
 function applyCaps() {
   const list = SH.capsList(DOCK);
   if (list.join() !== dockNow) { dockBuild(list); dkAct.clear(); paintDockActs(); dotDirty = true; }

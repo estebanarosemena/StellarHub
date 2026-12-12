@@ -492,5 +492,6 @@
   "Closing the window hides it; StellarHub keeps running in the tray. To quit: open its menu > Quit.": "Закрытие окна только скрывает его, StellarHub продолжает работать в области уведомлений. Выход: откройте его меню > Выйти.",
   "Storage Checker and Program Updater check the PC as soon as you open them. Off: they show the last results and wait for you to press Analyze.": "Анализ хранилища и Обновление программ проверяют компьютер сразу при открытии. Выкл.: показывают прошлые результаты и ждут нажатия «Анализировать».",
   "Python, pywebview and {engine}; three.js for the 3D model; Unbounded and Onest fonts.": "Python, pywebview и {engine}; three.js для 3D-модели; шрифты Unbounded и Onest.",
-  "Clean caches and junk files and choose what starts with you. Every change can be undone.": "Очищайте кэши и ненужные файлы и выбирайте, что запускается вместе с вами. Любое изменение можно отменить."
+  "Clean caches and junk files and choose what starts with you. Every change can be undone.": "Очищайте кэши и ненужные файлы и выбирайте, что запускается вместе с вами. Любое изменение можно отменить.",
+  "What can see you, what is open and how well {os} protects you.": "Что видит вас, что открыто и насколько хорошо {os} вас защищает."
 }
