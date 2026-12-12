@@ -99,13 +99,14 @@ class Capabilities(unittest.TestCase):
             f = caps.table(osn)["features"]
             for off in ("customChrome", "trayPanel", "admin", "settings.alwaysAdmin", "profiles", "cpuTempOffer",
                         "monitor.dns", "storage.fastScan", "health.restorePoints", "backups", "hangar.scope",
-                        "optimizer.services", "optimizer.registry", "optimizer.repair", "optimizer.performance",
+                        "optimizer.services", "optimizer.registry", "optimizer.performance",
                         "optimizer.debloat", "privacy.tracking", "privacy.persistence", "privacy.quickScan",
                         "remover.watch", "remover.hunter", "remover.restorePoint"):
                 self.assertFalse(f[off], (osn, off))
             # (selfUpdate since phase 3: the .app, the AppImage and the .deb update themselves)
+            # (optimizer.repair since 4.3.0 round 6: each system's own checks, platform/<os>/repairs.py)
             for on in ("widget", "autostart", "storage.restore", "health", "weekly", "monitor.batteryReport",
-                       "selfUpdate"):
+                       "selfUpdate", "optimizer.repair"):
                 self.assertTrue(f[on], (osn, on))
             self.assertFalse(caps.has("anything.new", osn))
 

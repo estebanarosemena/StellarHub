@@ -1326,13 +1326,42 @@ const REPAIRS = [
   { id: 'explorer', ic: 'folder', t: t('Restart File Explorer'), need: t('to restart File Explorer.'), cmd: 'taskkill /f /im explorer.exe && start explorer', d: t('If the taskbar or the Start menu hangs.'), when: t("The taskbar doesn't respond or the Start menu won't open."), dur: '5 s',
     log: [[t('Closing explorer.exe…'), .4], [t('Opening explorer.exe…'), .8], [t('File Explorer restarted.'), 1, 'ok']] },
 ];
+/* macOS and Linux (4.3.0): each system's own checks and fixes (engine/optimizer_posix.repair, platform/<os>/repairs.py).
+   pw: runs as root behind the system's own password window, only when started here (never from a routine). On a real
+   computer only the ones it has are shown (repair_list), with the command it really runs. */
+const REPAIRS_POSIX = HOST === 'macos' ? [
+  { id: 'disk', ic: 'ssd', t: t('Check the startup disk'), cmd: 'diskutil verifyVolume /', d: t('Runs Disk Utility’s First Aid in read-only mode on the startup disk.'), when: t("Files that won't open, folders that disappear or disk warnings."), dur: t('1 to 3 min'),
+    log: [['Started file system verification on disk3s1s1 (Macintosh HD)', .1], ['Checking the container superblock.', .25], ['Checking the space manager.', .45], ['Checking the object map.', .65], ['Verifying volume object map space.', .85], ['The volume /dev/rdisk3s1s1 appears to be OK.', 1, 'ok']] },
+  { id: 'dns', ic: 'wifi', t: t('Empty the DNS cache'), cmd: 'dscacheutil -flushcache; killall -HUP mDNSResponder', d: t('Forgets the saved addresses of websites so they are looked up again.'), when: t("One site doesn't load after it moved, or a name still points to an old address."), dur: '5 s', pw: true,
+    log: [[t('Emptying the DNS cache…'), .5], [t('DNS cache emptied.'), 1, 'ok']] },
+] : [
+  { id: 'pkgs', ic: 'package', t: t('Check system files'), cmd: 'dpkg --verify', d: t('Compares the files of every installed package with what the package installed, like SFC on Windows. It only reads.'), when: t('Odd errors after an update, a crash or a full disk.'), dur: t('2 to 10 min'),
+    log: [['??5??????   /usr/share/doc/base-files/README', .4], ['missing     /usr/lib/python3/dist-packages/foo.py', .8], [t('{n} system files differ from what their packages installed. Reinstalling the package they belong to puts them back.', { n: 2 }), 1, 'warn']] },
+  { id: 'dpkg', ic: 'wrench', t: t('Finish interrupted installs'), cmd: 'dpkg --configure -a', d: t('Finishes setting up packages that an update left half done.'), when: t('The software center or apt says that dpkg was interrupted.'), dur: t('1 min'), pw: true,
+    log: [['Setting up libfoo1:amd64 (1.2-3) ...', .5], ['Processing triggers for man-db (2.12.0-4) ...', .9], [t('Interrupted package installs are finished.'), 1, 'ok']] },
+  { id: 'dns', ic: 'wifi', t: t('Empty the DNS cache'), cmd: 'resolvectl flush-caches', d: t('Forgets the saved addresses of websites so they are looked up again.'), when: t("One site doesn't load after it moved, or a name still points to an old address."), dur: '5 s', pw: true,
+    log: [[t('Emptying the DNS cache…'), .5], [t('DNS cache emptied.'), 1, 'ok']] },
+];
+let repAvail = null;   /* the real computer's list ({items, password}), asked once */
 /* SFC, DISM and chkdsk report their own %; the rest move in fixed steps */
 const STREAMED = new Set(['sfc', 'dism', 'chkdsk']);
 function renderRepair(el) {
   el.classList.add('fill');
-  let busy = null, cur = REPAIRS[0].id; const logs = {}, status = {}, info = {};
+  let LIST = REPAIRS;
+  if (POSIX) {
+    if (REAL && !repAvail) {
+      el.innerHTML = `<div class="pan rp-empty" data-asm><p class="faint">${t('Working…')}</p></div>`;
+      SH.engine('optimizer', 'repair_list').then(r => { repAvail = r || { items: [] }; if (el.isConnected) renderRepair(el); })
+        .catch(() => { repAvail = { items: [] }; if (el.isConnected) renderRepair(el); });
+      return;
+    }
+    const real = REAL && repAvail ? Object.fromEntries((repAvail.items || []).map(x => [x.id, x])) : null;
+    LIST = REPAIRS_POSIX.filter(r => !real || real[r.id]).map(r => real ? { ...r, cmd: real[r.id].cmd || r.cmd } : r);
+    if (!LIST.length) { el.innerHTML = `<div class="pan rp-empty" data-asm><p>${t('This system has none of the checks StellarHub knows.')}</p></div>`; return; }
+  }
+  let busy = null, cur = LIST[0].id; const logs = {}, status = {}, info = {};
   el.innerHTML = `<div class="rp">
-    <div class="pan rp-l" data-asm><h4>${t('Tools')} <em>${REPAIRS.length}</em></h4><div class="rp-list">${REPAIRS.map(r => `<button class="rp-it${r.id === cur ? ' on' : ''}" data-r="${r.id}"><span class="ri">${ic(r.ic)}</span><span class="rt"><b>${esc(r.t)}</b><span>${esc(r.admin && !state.admin ? t('{time}, administrator', { time: r.dur }) : r.dur)}</span></span><span class="rp-dot"></span></button>`).join('')}</div></div>
+    <div class="pan rp-l" data-asm><h4>${t('Tools')} <em>${LIST.length}</em></h4><div class="rp-list">${LIST.map(r => `<button class="rp-it${r.id === cur ? ' on' : ''}" data-r="${r.id}"><span class="ri">${ic(r.ic)}</span><span class="rt"><b>${esc(r.t)}</b><span>${esc(r.pw ? t('{time}, your password', { time: r.dur }) : r.admin && !state.admin ? t('{time}, administrator', { time: r.dur }) : r.dur)}</span></span><span class="rp-dot"></span></button>`).join('')}</div></div>
     <div class="pan rp-r" data-asm id="rpR"></div></div>`;
   const right = $('#rpR', el);
   /* the status line under the bar: live line (the % being rewritten), elapsed time and a clear “still working” */
@@ -1355,10 +1384,10 @@ function renderRepair(el) {
     $('.rp-live', box).textContent = s.main; $('.rp-sub', box).textContent = s.sub; $('.rp-pct', box).textContent = s.pct; $('.rp-el', box).textContent = s.el;
   };
   const paint = (animate) => {
-    const r = REPAIRS.find(x => x.id === cur);
+    const r = LIST.find(x => x.id === cur);
     right.innerHTML = `<div class="rp-h"><span class="rp-big">${ic(r.ic)}</span><div class="rt"><b>${esc(r.t)}</b><span>${esc(r.d)}</span></div><button class="btn pri lg rp-go"${busy ? ' disabled' : ''}>${ic(status[r.id] === 'ok' ? 'restore' : 'play')}${busy === r.id ? t('Running…') : status[r.id] === 'ok' ? t('Run again') : t('Run')}</button></div>
       ${r.warn ? `<div class="rp-warn">${ic('alert')}<span>${esc(r.warn)}</span></div>` : ''}
-      <div class="rp-facts"><div><span class="faint">${t('When to use it')}</span><b>${esc(r.when)}</b></div><div><span class="faint">${t('Duration')}</span><b>${esc(r.dur)}</b></div><div><span class="faint">${t('Needs')}</span><b>${r.admin ? (r.reboot ? t('Administrator mode, a restart') : t('Administrator mode')) : r.reboot ? t('A restart') : t('Nothing special')}</b></div></div>
+      <div class="rp-facts"><div><span class="faint">${t('When to use it')}</span><b>${esc(r.when)}</b></div><div><span class="faint">${t('Duration')}</span><b>${esc(r.dur)}</b></div><div><span class="faint">${t('Needs')}</span><b>${r.pw ? t('Your password') : r.admin ? (r.reboot ? t('Administrator mode, a restart') : t('Administrator mode')) : r.reboot ? t('A restart') : t('Nothing special')}</b></div></div>
       <div class="rp-prog"><div class="bar acc rp-bar"><span></span></div>
         <div class="rp-st"><span class="rp-pulse"></span><span class="rp-txt"><span class="rp-live"></span><span class="rp-sub faint"></span></span><b class="rp-pct"></b><span class="rp-el faint"></span></div></div>
       <div class="rp-log"><div class="rp-cmd">${ic('terminal')}<span>${esc(r.cmd)}</span></div>${(logs[r.id] || []).map(([l, , k]) => `<div class="ln${k ? ' ' + k : ''}">${esc(l)}</div>`).join('') || `<div class="ln faint">${t('Click “Run” to start. The output shows up here live.')}</div>`}</div>`;
@@ -1369,7 +1398,7 @@ function renderRepair(el) {
   paint(false);
   $('.rp-list', el).addEventListener('click', e => { const b = e.target.closest('.rp-it'); if (!b || b.dataset.r === cur) return; $$('.rp-it', el).forEach(x => x.classList.toggle('on', x === b)); cur = b.dataset.r; paint(true); });
   right.addEventListener('click', async e => {
-    if (!e.target.closest('.rp-go')) return; const r = REPAIRS.find(x => x.id === cur);
+    if (!e.target.closest('.rp-go')) return; const r = LIST.find(x => x.id === cur);
     if (busy) { SH.toast(t('Wait for the current repair to finish.'), { kind: 'unavailable' }); return; }
     if (r.admin && !state.admin && !SH.requireAdmin(r.need)) return;
     if (r.warn) {   /* a second click confirms: it erases settings */
@@ -1413,11 +1442,11 @@ function renderRepair(el) {
       if (err) push(err.needAdmin ? t('Needs administrator mode.') : t('Error: {error}', { error: err.message }), 'err');
       else if (res && res.error) push(res.error, 'err');
       else push(res && res.code ? t('Finished with code {code}. Check the output above.', { code: res.code }) : (r.reboot ? t('Done. Restart the PC to finish.') : t('Done.')), res && res.code ? 'warn' : (r.reboot ? 'warn' : 'ok'));
-      if (!err && res && res.msg) push(res.msg, 'ok');
+      if (!err && res && res.msg) push(res.msg, res.warn ? 'warn' : 'ok');
       const failed = err || (res && res.error);
       finish(failed);
       if (res && res.error && !err) { SH.toast(res.error, { ms: 9000, kind: 'error' }); return; }
-      if (!err) { SH.logActivity(t('{name}: done', { name: r.t }), { ic: r.ic, go: 'optimizer', tab: 'repair', x: { k: 'fixed', n: 1 } }); SH.toast(r.reboot ? t('{name}: done. Restart to finish.', { name: r.t }) : t('{name}: done.', { name: r.t }), { kind: res && res.code ? 'warning' : 'success' }); }
+      if (!err) { SH.logActivity(t('{name}: done', { name: r.t }), { ic: r.ic, go: 'optimizer', tab: 'repair', x: { k: 'fixed', n: 1 } }); SH.toast(res && res.warn && res.msg ? res.msg : r.reboot ? t('{name}: done. Restart to finish.', { name: r.t }) : t('{name}: done.', { name: r.t }), { kind: res && (res.code || res.warn) ? 'warning' : 'success', ms: res && res.warn ? 9000 : undefined }); }
       else if (!err.needAdmin) SH.sound('error');
       return;
     }

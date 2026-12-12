@@ -3,7 +3,11 @@ SH.engine('optimizer', ...) comes here (engine/__init__.py, POSIX_ENGINE); Windo
 
 The functions have the names and answers of Windows' ones, so optimizer.js draws the same screens. The work is in the
 platform layer: cleaner (posix/clean.py with each system's folders) and startitems (launch agents; autostart entries
-and the user's systemd services). Nothing here asks for the administrator password."""
+and the user's systemd services). Cleanup and Startup never ask for the administrator password.
+
+Repair (4.3.0, round 6): platform/<os>/repairs.py lists each system's checks and fixes; the ones that need root run
+as fixed commands behind the system's own password window (platform/posix/elevate.py), only when the user starts
+them here: a scheduled routine never gets them."""
 import os
 import re
 import subprocess
@@ -12,8 +16,8 @@ from ..i18n import tr
 from .. import platform as _platform
 from ..platform.posix import clean as P
 
-EXPORTS = {"startup_set", "boot_info", "startup_icons", "open_location", "open_startup_page"}
-JOBS = {"clean_scan", "clean", "startup_list"}
+EXPORTS = {"startup_set", "boot_info", "startup_icons", "open_location", "open_startup_page", "repair_list"}
+JOBS = {"clean_scan", "clean", "startup_list", "repair"}
 
 _DESC_PATHS = 4
 
@@ -176,3 +180,113 @@ def open_location(path):
 
 def open_startup_page():
     return bool(_st().settings_page())
+
+
+# ================================================================================================== Repair
+def _repairs():
+    if _platform.OS == "macos":
+        from ..platform.macos import repairs as R
+    else:
+        from ..platform.linux import repairs as R
+    return R
+
+
+def repair_list():
+    """The repairs this computer has ([{id, root, cmd}]) and whether it can show a password window."""
+    from ..platform.posix import elevate as E
+    return {"items": _repairs().available(), "password": E.available()}
+
+
+def _as_root(job, steps, done_msg):
+    from ..platform.posix import elevate as E
+    from ..platform.posix import packages as PK
+    job.log("> " + " && ".join(" ".join(st) for st in steps))
+    try:
+        state, text = E.run(job, steps, job.log)
+    except E.Refused:
+        raise PermissionError(tr("This repair asks for your password, so it only runs when you start it yourself."))
+    if state == "done":
+        return {"code": 0, "msg": done_msg}
+    if state == "denied":
+        return {"error": tr("You didn't give permission, so nothing was changed.")}
+    if state == "cancel":
+        return {"error": tr("Cancelled.")}
+    if state == "missing":
+        return {"error": tr("This system can't ask for your password here (pkexec isn't installed).")}
+    return {"error": PK.last_line(text) or tr("Failed")}
+
+
+def _verify_packages(job, R):
+    job.progress(.05, tr("Checking the installed packages' files…"))
+    job.log("> " + next((r["cmd"] for r in R.available() if r["id"] == "pkgs"), ""))
+    r, text = R.verify(job, job.log)
+    if job.cancelled:
+        return {"error": tr("Cancelled.")}
+    if r is None:
+        return {"error": tr("The package check couldn't run.")}
+    bad = len(r["changed"]) + len(r["missing"])
+    msgs = []
+    if bad:
+        msgs.append(tr("{n} system files differ from what their packages installed. Reinstalling the package they "
+                       "belong to puts them back.", n=bad))
+    else:
+        msgs.append(tr("No system file differs from what its package installed."))
+    if r["config"]:
+        msgs.append(tr("{n} settings files were changed after installing (that's normal).", n=len(r["config"])))
+    if r["unreadable"]:
+        msgs.append(tr("{n} files only the administrator can read weren't checked.", n=r["unreadable"]))
+    return {"code": 0, "msg": " ".join(msgs), "warn": bool(bad), "changed": r["changed"][:200],
+            "missing": r["missing"][:200]}
+
+
+def _verify_disk(job, R):
+    """diskutil verifyVolume / as the user; only if macOS answers that it wants an administrator, once more behind its
+    password window."""
+    from ..platform.posix import elevate as E
+    from ..platform.posix import packages as PK
+    job.progress(.05, tr("Checking the startup disk…"))
+    cmd = R.steps("disk")[0]
+    job.log("> " + " ".join(cmd))
+    code, text = PK.stream(cmd, job, job.log, timeout=3600)
+    if code is None and job.cancelled:
+        return {"error": tr("Cancelled.")}
+    if code != 0 and R.needs_root(text):
+        try:
+            state, text = E.run(job, [cmd], job.log, timeout=3600)
+        except E.Refused:
+            raise PermissionError(tr("This repair asks for your password, so it only runs when you start it yourself."))
+        if state == "denied":
+            return {"error": tr("You didn't give permission, so nothing was changed.")}
+        if state == "cancel":
+            return {"error": tr("Cancelled.")}
+        code = 0 if state == "done" else 1
+    v = R.disk_verdict(text)
+    if v == "bad":
+        return {"code": 0, "warn": True, "msg": tr("The disk needs a repair: open Disk Utility and run First Aid.")}
+    if code != 0:
+        return {"error": PK.last_line(text) or tr("Failed")}
+    return {"code": 0, "msg": tr("The startup disk looks fine.")}
+
+
+def repair(job, rid, unattended=False):
+    """One repair the user started on the Repair tab: {code, msg[, warn]} or {error}."""
+    R = _repairs()
+    have = {r["id"]: r for r in R.available()}
+    if rid not in have:
+        raise ValueError(rid)
+    if have[rid]["root"] and (unattended or getattr(job, "parent", None) is not None):
+        raise PermissionError(tr("This repair asks for your password, so it only runs when you start it yourself."))
+    if rid == "pkgs":
+        res = _verify_packages(job, R)
+    elif rid == "disk":
+        res = _verify_disk(job, R)
+    elif rid == "dpkg":
+        job.progress(.1, tr("Finishing interrupted installs…"))
+        res = _as_root(job, R.steps(rid), tr("Interrupted package installs are finished."))
+    elif rid == "dns":
+        job.progress(.1, tr("Emptying the DNS cache…"))
+        res = _as_root(job, R.steps(rid), tr("DNS cache emptied."))
+    else:
+        raise ValueError(rid)
+    job.progress(1, tr("Done"))
+    return res

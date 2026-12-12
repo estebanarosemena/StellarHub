@@ -56,7 +56,7 @@ FEATURES = {
     # Super Optimizer (4.3.0): Cleanup and Startup exist everywhere; these tabs are Windows' only for now
     "optimizer.services": "Super Optimizer > Services",
     "optimizer.registry": "Super Optimizer > Registry (the registry cleaner)",
-    "optimizer.repair": "Super Optimizer > Repair (SFC, DISM, chkdsk, network)",
+    "optimizer.repair": "Super Optimizer > Repair (Windows: SFC, DISM, chkdsk, network; macOS / Linux since 4.3.0: their own checks)",
     "optimizer.performance": "Super Optimizer > Performance (power plan, visual effects, background apps)",
     "optimizer.debloat": "Super Optimizer > Debloat (engine/debloat.py)",
     # Privacy & Security (4.3.0): Protection, Network and App permissions exist everywhere; these are Windows' only
@@ -84,7 +84,7 @@ _POSIX_FEATURES = {
     "settings.tools": False, "power": False, "trayFree": False, "monitor.health": False, "health.antivirus": False,
     "updater.winget": False, "updater.store": False, "updater.components": False, "updater.dev": False,
     "hangar.scope": False,
-    "optimizer.services": False, "optimizer.registry": False, "optimizer.repair": False,
+    "optimizer.services": False, "optimizer.registry": False, "optimizer.repair": True,
     "optimizer.performance": False, "optimizer.debloat": False,
     "privacy.tracking": False, "privacy.persistence": False, "privacy.quickScan": False,
     "remover.watch": False, "remover.hunter": False, "remover.restorePoint": False,

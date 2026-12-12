@@ -324,7 +324,7 @@ class Approval(unittest.TestCase):
         with mock.patch.object(autopilot, "_admin", return_value=admin), \
                 mock.patch.object(autopilot, "_approved_load", return_value=set(approved)), \
                 mock.patch.object(autopilot.subprocess, "run") as run:
-            run.return_value = types.SimpleNamespace(stdout=b"", returncode=0)
+            run.return_value = types.SimpleNamespace(stdout=b"", stderr=b"", returncode=0)   # (POSIX reads both)
             job = FakeJob()
             out = autopilot._act(job, a, {"after": {}})
         return out, run, job

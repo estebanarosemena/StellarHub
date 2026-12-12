@@ -198,8 +198,8 @@ class ComponentSheetActions(unittest.TestCase):
         for os_name in ("linux", "macos"):
             shown = [(label, m, tab) for label, m, tab, _ in acts if tab_there(os_name, m, tab, tabs, tcap)]
             self.assertIn(("Check for updates", "updater", "windows"), shown, os_name)
-            # (4.3.0: the Optimizer is there with Cleanup and Startup only)
-            self.assertTrue(all(tab in ("overview", "clean", "startup") for _, m, tab in shown if m == "optimizer"), shown)
+            # (4.3.0: the Optimizer is there with Cleanup, Startup and Repair, the system's own checks)
+            self.assertTrue(all(tab in ("overview", "clean", "startup", "repair") for _, m, tab in shown if m == "optimizer"), shown)
             self.assertNotIn("drivers", [m for _, m, _ in shown])
             for label, m, tab in shown:
                 self.assertIn(tab, tabs[m], (label, m, tab))

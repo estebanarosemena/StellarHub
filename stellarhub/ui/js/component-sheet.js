@@ -54,6 +54,8 @@ const CFG = {
    Check for updates leads to it, with the system's icon instead of Windows' logo. Windows: every action, as before. */
 const actionThere = (m, tab) => (SH.tabExists ? SH.tabExists(m, tab) : SH.has(m));
 const actIcon = i => i === 'windows' && SH.caps.os !== 'windows' ? (SH.icons.has('os') ? 'os' : 'updater') : i;
+/* 4.3.0: the Repair tab exists on macOS / Linux too, with the system's own checks (not Windows') */
+const actLabel = (label, m, tab) => m === 'optimizer' && tab === 'repair' && SH.caps.os !== 'windows' ? t('Check and repair the system') : label;
 /* a Ryzen without graphics of its own (5900X, 5800X3D...): no AMD graphics driver reports its temperature (issue #10) */
 function ryzenNoIgpu() { const g = comp('gpu'), igpu = ((g.rows || []).find(r => r[0] === 'Integrated') || [, ''])[1];
   return /\b(ryzen|threadripper)\b/i.test(comp('cpu').title || '') && !/amd|radeon/i.test(igpu || '') && !/amd radeon(\(tm\))? graphics|radeon \d{3}m/i.test(g.title || ''); }
@@ -139,7 +141,7 @@ async function html(id) {
     <div class="cs-b${k.wide ? ' wide' : ''}">
       <div class="cs-l">${left}</div>
       <div class="cs-r"><h4>${t('Specs')}</h4><dl>${rows.map(([a, b]) => { const live = k.liveRows && k.liveRows().find(r => r[0] === a); return `<dt data-k="${esc(a)}">${esc(t(a))}</dt><dd>${esc(live ? live[1] : b)}</dd>`; }).join('')}</dl>
-        <div class="cs-acts">${(k.actions || []).filter(([, m, tab]) => SH.caps.os === 'windows' || actionThere(m, tab)).map(([label, m, tab, i], n) => `<button class="btn ${n ? 'sec' : 'pri'}" data-m="${m}" data-tab="${tab}">${ic(actIcon(i))}${esc(label)}</button>`).join('')}</div></div>
+        <div class="cs-acts">${(k.actions || []).filter(([, m, tab]) => SH.caps.os === 'windows' || actionThere(m, tab)).map(([label, m, tab, i], n) => `<button class="btn ${n ? 'sec' : 'pri'}" data-m="${m}" data-tab="${tab}">${ic(actIcon(i))}${esc(actLabel(label, m, tab))}</button>`).join('')}</div></div>
     </div>`;
 }
 function update() {
