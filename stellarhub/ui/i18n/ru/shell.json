@@ -494,5 +494,6 @@
   "Python, pywebview and {engine}; three.js for the 3D model; Unbounded and Onest fonts.": "Python, pywebview и {engine}; three.js для 3D-модели; шрифты Unbounded и Onest.",
   "Clean caches and junk files and choose what starts with you. Every change can be undone.": "Очищайте кэши и ненужные файлы и выбирайте, что запускается вместе с вами. Любое изменение можно отменить.",
   "What can see you, what is open and how well {os} protects you.": "Что видит вас, что открыто и насколько хорошо {os} вас защищает.",
-  "Uninstall apps the way they were installed and clear what they leave in your folder, with a quarantine to undo.": "Удаляйте приложения тем же способом, каким они были установлены, и убирайте то, что они оставляют в вашей папке, с карантином для отмены."
+  "Uninstall apps the way they were installed and clear what they leave in your folder, with a quarantine to undo.": "Удаляйте приложения тем же способом, каким они были установлены, и убирайте то, что они оставляют в вашей папке, с карантином для отмены.",
+  "Clean caches and junk files, choose what starts with you and check the system. Cleanup and Startup can be undone.": "Очищайте кэши и мусор, выбирайте, что запускается вместе с вами, и проверяйте систему. Очистку и автозапуск можно отменить."
 }

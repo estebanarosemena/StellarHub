@@ -494,5 +494,6 @@
   "Python, pywebview and {engine}; three.js for the 3D model; Unbounded and Onest fonts.": "Python, pywebview et {engine} ; three.js pour le modèle 3D ; polices Unbounded et Onest.",
   "Clean caches and junk files and choose what starts with you. Every change can be undone.": "Nettoyez les caches et les fichiers inutiles et choisissez ce qui démarre avec vous. Chaque modification peut être annulée.",
   "What can see you, what is open and how well {os} protects you.": "Ce qui peut vous voir, ce qui est ouvert et à quel point {os} vous protège.",
-  "Uninstall apps the way they were installed and clear what they leave in your folder, with a quarantine to undo.": "Désinstallez les apps comme elles ont été installées et nettoyez ce qu'elles laissent dans votre dossier, avec une quarantaine pour annuler."
+  "Uninstall apps the way they were installed and clear what they leave in your folder, with a quarantine to undo.": "Désinstallez les apps comme elles ont été installées et nettoyez ce qu'elles laissent dans votre dossier, avec une quarantaine pour annuler.",
+  "Clean caches and junk files, choose what starts with you and check the system. Cleanup and Startup can be undone.": "Nettoyez les caches et les fichiers inutiles, choisissez ce qui démarre avec vous et vérifiez le système. Le nettoyage et le démarrage peuvent être annulés."
 }

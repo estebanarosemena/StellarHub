@@ -494,5 +494,6 @@
   "Python, pywebview and {engine}; three.js for the 3D model; Unbounded and Onest fonts.": "Python, pywebview và {engine}; three.js cho mô hình 3D; font Unbounded và Onest.",
   "Clean caches and junk files and choose what starts with you. Every change can be undone.": "Dọn bộ nhớ đệm và tệp rác, chọn những gì khởi động cùng bạn. Mọi thay đổi đều có thể hoàn tác.",
   "What can see you, what is open and how well {os} protects you.": "Những gì nhìn thấy bạn, những gì đang mở và {os} bảo vệ bạn tốt đến đâu.",
-  "Uninstall apps the way they were installed and clear what they leave in your folder, with a quarantine to undo.": "Gỡ ứng dụng theo đúng cách đã cài và dọn những gì chúng để lại trong thư mục của bạn, có khu cách ly để hoàn tác."
+  "Uninstall apps the way they were installed and clear what they leave in your folder, with a quarantine to undo.": "Gỡ ứng dụng theo đúng cách đã cài và dọn những gì chúng để lại trong thư mục của bạn, có khu cách ly để hoàn tác.",
+  "Clean caches and junk files, choose what starts with you and check the system. Cleanup and Startup can be undone.": "Dọn bộ nhớ đệm và tệp rác, chọn những gì khởi động cùng bạn và kiểm tra hệ thống. Có thể hoàn tác việc dọn dẹp và khởi động."
 }

@@ -494,5 +494,6 @@
   "Python, pywebview and {engine}; three.js for the 3D model; Unbounded and Onest fonts.": "Python、pywebview、{engine}。3D モデルには three.js、フォントは Unbounded と Onest。",
   "Clean caches and junk files and choose what starts with you. Every change can be undone.": "キャッシュや不要なファイルを削除し、一緒に起動するものを選べます。すべての変更は元に戻せます。",
   "What can see you, what is open and how well {os} protects you.": "何があなたを見ているか、何が公開されているか、{os} がどれだけ保護しているか。",
-  "Uninstall apps the way they were installed and clear what they leave in your folder, with a quarantine to undo.": "インストールしたときと同じ方法でアプリをアンインストールし、フォルダーに残ったものを片付けます。隔離区域から元に戻せます。"
+  "Uninstall apps the way they were installed and clear what they leave in your folder, with a quarantine to undo.": "インストールしたときと同じ方法でアプリをアンインストールし、フォルダーに残ったものを片付けます。隔離区域から元に戻せます。",
+  "Clean caches and junk files, choose what starts with you and check the system. Cleanup and Startup can be undone.": "キャッシュや不要なファイルを削除し、一緒に起動するものを選び、システムを確認します。クリーンアップとスタートアップの変更は元に戻せます。"
 }

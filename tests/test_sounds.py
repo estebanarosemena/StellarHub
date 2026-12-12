@@ -803,6 +803,15 @@ class Wiring(unittest.TestCase):
 
     def test_the_loading_loop_follows_what_is_on_screen(self):
         out = self.run_js(r"""
+          /* its own clock (#64): the timers sounds.js and core.js set from here on run in virtual time, in order, and
+             vtick(ms) moves that time on; a loaded CI runner (a 300 ms wait that is really 450) can't change the result */
+          let VT = performance.now(), QID = 0; const Q = [];
+          globalThis.setTimeout = (fn, ms, ...a) => { const id = 1e6 + ++QID; Q.push({ id, at: VT + Math.max(0, +ms || 0), fn, a }); return id; };
+          globalThis.clearTimeout = id => { const i = Q.findIndex(q => q.id === id); if (i >= 0) Q.splice(i, 1); };
+          performance.now = () => FROZEN ?? VT;
+          const drain = () => new Promise(r => setImmediate(r));   /* every pending promise settles */
+          const vtick = async ms => { const end = VT + ms; for (;;) { await drain(); Q.sort((x, y) => x.at - y.at || x.id - y.id);
+            const q = Q[0]; if (!q || q.at > end) break; Q.shift(); VT = q.at; q.fn(...q.a); } VT = end; await drain(); };
           SH.booted = true; SH.state.view = 'drivers';
           /* a loading indicator (Driver Updater's radar): in its module's view, rendered, 200 px square */
           const loader = (mod = 'drivers') => { const v = { id: 'v-' + mod }; const l = { closest: s => s === '.view' ? v : null,
@@ -811,39 +820,39 @@ class Wiring(unittest.TestCase):
           SH.emit('boot');
           const loops = () => started.filter(s => s.loop).length;
           const r = {};
-          LOADERS = [loader()]; await tick(250); r.early = loops(); await tick(500);
+          LOADERS = [loader()]; await vtick(250); r.early = loops(); await vtick(500);
           r.started = loops(); r.file = started.filter(s => s.loop).map(s => s.file); r.looping = SH.sound.looping;
-          LOADERS = [loader()]; await tick(450); r.rerender = loops();          /* re-rendered: the same loop goes on */
-          SH.state.view = 'home'; await tick(300); r.moduleSwitch = [SH.sound.looping, loopsStopped.length];
-          SH.state.view = 'drivers'; await tick(700); r.back = loops();
-          SH.emit('window', { shown: false }); await tick(30); r.hidden = SH.sound.looping;
-          await tick(500); r.stillHidden = SH.sound.looping;
-          SH.emit('window', { shown: true }); await tick(300);
-          LOADERS = []; await tick(300); let n = loops();
-          LOADERS = [loader()]; await tick(250); LOADERS = []; await tick(600); r.quick = loops() - n;   /* a quick load */
-          n = loops(); LOADERS = [loader(), loader()]; await tick(900); r.two = loops() - n; r.twoLooping = SH.sound.looping;
-          COVER = { contains: () => false }; await tick(300); r.covered = SH.sound.looping; COVER = null;
-          LOADERS = [loader('storage')]; await tick(900); r.otherModule = SH.sound.looping;          /* not the one in view */
+          LOADERS = [loader()]; await vtick(450); r.rerender = loops();          /* re-rendered: the same loop goes on */
+          SH.state.view = 'home'; await vtick(300); r.moduleSwitch = [SH.sound.looping, loopsStopped.length];
+          SH.state.view = 'drivers'; await vtick(700); r.back = loops();
+          SH.emit('window', { shown: false }); await vtick(30); r.hidden = SH.sound.looping;
+          await vtick(500); r.stillHidden = SH.sound.looping;
+          SH.emit('window', { shown: true }); await vtick(300);
+          LOADERS = []; await vtick(300); let n = loops();
+          LOADERS = [loader()]; await vtick(250); LOADERS = []; await vtick(600); r.quick = loops() - n;   /* a quick load */
+          n = loops(); LOADERS = [loader(), loader()]; await vtick(900); r.two = loops() - n; r.twoLooping = SH.sound.looping;
+          COVER = { contains: () => false }; await vtick(300); r.covered = SH.sound.looping; COVER = null;
+          LOADERS = [loader('storage')]; await vtick(900); r.otherModule = SH.sound.looping;          /* not the one in view */
           /* the scan in view ends: its scan_complete ducks the loop and the radar goes, so the loop ends there */
-          LOADERS = [loader()]; await tick(900); r.beforeDone = SH.sound.looping; let m = loops();
+          LOADERS = [loader()]; await vtick(900); r.beforeDone = SH.sound.looping; let m = loops();
           SH.sound('scan_complete'); r.doneDucked = SH.sound.ducked; LOADERS = [];
-          await tick(900); r.afterDone = [SH.sound.looping, loops() - m];
+          await vtick(900); r.afterDone = [SH.sound.looping, loops() - m];
           /* the owner's case: an analysis in A, the user goes to B (A's loop stops) and starts one there (B's loop);
              A ends in the background: its scan_complete only ducks B's loop, which comes back, not from the start */
-          LOADERS = [loader()]; await tick(900); SH.state.view = 'storage'; LOADERS = []; await tick(300); r.leftA = SH.sound.looping;
-          LOADERS = [loader('storage')]; await tick(900); m = loops(); r.bLoop = SH.sound.looping;
-          SH.sound('scan_complete'); await tick(30); r.bDucked = [SH.sound.looping, SH.sound.ducked];
-          await tick(900); r.bBack = [SH.sound.looping, SH.sound.ducked, loops() - m];
-          LOADERS = []; await tick(300); r.bEnd = SH.sound.looping;
-          SH.state.view = 'drivers'; LOADERS = [loader()]; await tick(900); r.nextScan = SH.sound.looping;
-          LOADERS = []; await tick(300);
-          SH.state.settings.soundTasks = false; LOADERS = [loader()]; await tick(900); r.tasksOff = SH.sound.looping;
-          SH.state.settings.soundTasks = true; LOADERS = []; await tick(300);
+          LOADERS = [loader()]; await vtick(900); SH.state.view = 'storage'; LOADERS = []; await vtick(300); r.leftA = SH.sound.looping;
+          LOADERS = [loader('storage')]; await vtick(900); m = loops(); r.bLoop = SH.sound.looping;
+          SH.sound('scan_complete'); await vtick(30); r.bDucked = [SH.sound.looping, SH.sound.ducked];
+          await vtick(900); r.bBack = [SH.sound.looping, SH.sound.ducked, loops() - m];
+          LOADERS = []; await vtick(300); r.bEnd = SH.sound.looping;
+          SH.state.view = 'drivers'; LOADERS = [loader()]; await vtick(900); r.nextScan = SH.sound.looping;
+          LOADERS = []; await vtick(300);
+          SH.state.settings.soundTasks = false; LOADERS = [loader()]; await vtick(900); r.tasksOff = SH.sound.looping;
+          SH.state.settings.soundTasks = true; LOADERS = []; await vtick(300);
           /* a profile with Calm StellarHub: the sonar stops and does not start again until it ends */
-          LOADERS = [loader()]; await tick(900); r.calmBefore = SH.sound.looping;
-          SH.emit('profile', { active: 'gaming', calm: true }); await tick(30); r.calmStops = SH.sound.looping;
-          await tick(900); r.calmStays = SH.sound.looping;
-          SH.emit('profile', { active: 'normal' }); await tick(900); r.calmEnds = SH.sound.looping;
+          LOADERS = [loader()]; await vtick(900); r.calmBefore = SH.sound.looping;
+          SH.emit('profile', { active: 'gaming', calm: true }); await vtick(30); r.calmStops = SH.sound.looping;
+          await vtick(900); r.calmStays = SH.sound.looping;
+          SH.emit('profile', { active: 'normal' }); await vtick(900); r.calmEnds = SH.sound.looping;
           out(r);
         """)
         self.assertEqual(out["early"], 0)                    # not before 400 ms

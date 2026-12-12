@@ -494,5 +494,6 @@
   "Python, pywebview and {engine}; three.js for the 3D model; Unbounded and Onest fonts.": "Python、pywebview 和 {engine}；3D 模型使用 three.js；字体为 Unbounded 和 Onest。",
   "Clean caches and junk files and choose what starts with you. Every change can be undone.": "清理缓存和垃圾文件，选择随你启动的项目。每项更改都可以撤销。",
   "What can see you, what is open and how well {os} protects you.": "谁能看到你、哪些内容对外开放，以及 {os} 对你的保护程度。",
-  "Uninstall apps the way they were installed and clear what they leave in your folder, with a quarantine to undo.": "按安装时的方式卸载应用，并清理它们留在你文件夹中的内容，可通过隔离区撤销。"
+  "Uninstall apps the way they were installed and clear what they leave in your folder, with a quarantine to undo.": "按安装时的方式卸载应用，并清理它们留在你文件夹中的内容，可通过隔离区撤销。",
+  "Clean caches and junk files, choose what starts with you and check the system. Cleanup and Startup can be undone.": "清理缓存和垃圾文件，选择随你启动的项目并检查系统。清理和启动项的更改可以撤销。"
 }
