@@ -70,7 +70,7 @@ STUBS = r"""
 class RemoverQuarantine(Node):
     def code(self):
         src = read("js", "modules", "remover.js")
-        return "\n".join([js_line(src, "const PL = "), js_line(src, "const SMODE = "), js_line(src, "const wait = "),
+        return "\n".join([js_line(src, "const HOST = "), js_line(src, "const POSIX = "), js_line(src, "const baseName = "), js_line(src, "const PL = "), js_line(src, "const SMODE = "), js_line(src, "const wait = "),
                           js_line(src, "const fmtMB = "), "let qDays = 14; const sessions = [];",
                           js_object(src, "const API = {"), js_function(src, "loadRealSessions"),
                           js_function(src, "renderQuarantine")])
@@ -251,7 +251,7 @@ class OptimizerUndo(Node):
 class RemoverBatch(Node):
     def test_a_batch_tab_drawn_again_leaves_one_refresher(self):
         src = read("js", "modules", "remover.js")
-        code = "\n".join([js_line(src, "const PL = "), js_line(src, "const wait = "), js_line(src, "const fmtMB = "),
+        code = "\n".join([js_line(src, "const HOST = "), js_line(src, "const POSIX = "), js_line(src, "const baseName = "), js_line(src, "const PL = "), js_line(src, "const wait = "), js_line(src, "const fmtMB = "),
                           js_line(src, "const CHK = "), js_line(src, "const ALLCHK = "), js_function(src, "setTri"),
                           js_line(src, "const triKeys = "), js_line(src, "const QUEUE_EMPTY = "), js_object(src, "const API = {"),
                           js_line(src, "let unRuns = "), js_line(src, "const unBusy = "), js_line(src, "const unBusySay = "),
@@ -274,7 +274,7 @@ class RemoverBatch(Node):
 
     def test_a_failed_uninstaller_in_a_batch_keeps_its_warning(self):
         src = read("js", "modules", "remover.js")
-        code = "\n".join([js_line(src, "const PL = "), js_line(src, "const wait = "), js_line(src, "const fmtMB = "),
+        code = "\n".join([js_line(src, "const HOST = "), js_line(src, "const POSIX = "), js_line(src, "const baseName = "), js_line(src, "const PL = "), js_line(src, "const wait = "), js_line(src, "const fmtMB = "),
                           js_line(src, "const mmss = "), js_line(src, "const CHK = "), js_line(src, "const ALLCHK = "),
                           js_function(src, "setTri"), js_line(src, "const triKeys = "), js_line(src, "const QUEUE_EMPTY = "),
                           src[src.index("const mapItem = "):src.index("});", src.index("const mapItem = ")) + 3],
@@ -305,7 +305,7 @@ class RemoverBatch(Node):
         """#28: one uninstall at a time. While a batch runs, a batch started from the tab drawn again is refused with
         a message (the engine would refuse it too), and once the first ends one can start."""
         src = read("js", "modules", "remover.js")
-        code = "\n".join([js_line(src, "const PL = "), js_line(src, "const wait = "), js_line(src, "const fmtMB = "),
+        code = "\n".join([js_line(src, "const HOST = "), js_line(src, "const POSIX = "), js_line(src, "const baseName = "), js_line(src, "const PL = "), js_line(src, "const wait = "), js_line(src, "const fmtMB = "),
                           js_line(src, "const mmss = "), js_line(src, "const CHK = "), js_line(src, "const ALLCHK = "),
                           js_function(src, "setTri"), js_line(src, "const triKeys = "), js_line(src, "const QUEUE_EMPTY = "),
                           src[src.index("const mapItem = "):src.index("});", src.index("const mapItem = ")) + 3],
@@ -339,7 +339,7 @@ class RemoverBatch(Node):
         sentence goes to a line above the button (it spilled out of the pill), and a process the uninstaller left open
         is named."""
         src = read("js", "modules", "remover.js")
-        code = "\n".join([js_line(src, "const PL = "), js_line(src, "const wait = "), js_line(src, "const fmtMB = "),
+        code = "\n".join([js_line(src, "const HOST = "), js_line(src, "const POSIX = "), js_line(src, "const baseName = "), js_line(src, "const PL = "), js_line(src, "const wait = "), js_line(src, "const fmtMB = "),
                           js_line(src, "const mmss = "), js_line(src, "const durTxt = "), js_line(src, "const CHK = "),
                           js_line(src, "const ALLCHK = "), js_function(src, "setTri"), js_line(src, "const triKeys = "),
                           js_line(src, "const QUEUE_EMPTY = "),
@@ -400,7 +400,7 @@ class RemoverBatch(Node):
         to the batch; with the window in the tray, a Windows notification. Stop the batch cancels the job; the
         programs not started say so."""
         src = read("js", "modules", "remover.js")
-        code = "\n".join([js_line(src, "const PL = "), js_line(src, "const wait = "), js_line(src, "const fmtMB = "),
+        code = "\n".join([js_line(src, "const HOST = "), js_line(src, "const POSIX = "), js_line(src, "const baseName = "), js_line(src, "const PL = "), js_line(src, "const wait = "), js_line(src, "const fmtMB = "),
                           js_line(src, "const mmss = "), js_line(src, "const durTxt = "), js_line(src, "const CHK = "),
                           js_line(src, "const ALLCHK = "), js_function(src, "setTri"), js_line(src, "const triKeys = "),
                           js_line(src, "const QUEUE_EMPTY = "),

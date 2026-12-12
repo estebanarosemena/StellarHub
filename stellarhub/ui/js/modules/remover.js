@@ -1,4 +1,4 @@
-/* StellarHub · Program Remover. UI with sample data shaped like the real API: program list,
+/* StellarHub · Program Remover (engine/remover.py; macOS / Linux: engine/remover_posix.py). UI with sample data shaped like the real API: program list,
    normal/silent/forced uninstall, leftover scanner with confidence, quarantine, batch, watched install, hunter. */
 'use strict';
 (() => {
@@ -6,6 +6,12 @@ const { $, $$, anim, EASE, Spring, tickers, ic, esc, fmt1 } = SH;
 const T = SH.t;
 /* words that mean something else elsewhere in the app: looked up as "remover|word" first */
 const TC = s => SH.tc('remover', s);
+/* 4.3.0: on macOS and Linux the engine is engine/remover_posix.py: every app is removed the way it was installed (no
+   modes to choose, no restore point), leftovers only in the user's folder; Watched install and Hunter mode are
+   Windows' (caps remover.watch, remover.hunter) */
+const HOST = (SH.caps && SH.caps.os) || 'windows';
+const POSIX = HOST !== 'windows', MAC = HOST === 'macos';
+const baseName = p => String(p || '').split(/[\\/]/).pop();
 /* two keys for singular and plural: PL(n, '{n} item', '{n} items', { more }) */
 const PL = (n, one, many, v) => T(n === 1 ? one : many, Object.assign({ n }, v));
 /* how a mode reads in history lines and quarantine sessions */
@@ -28,7 +34,59 @@ SH.icons.add({
 
 /* ---------- sample data (shaped like the real API) ---------- */
 let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-const RAW = `FL Studio 2025|Image-Line|2840|w|25.1.3.5570
+/* macOS / Linux outside the app: name|publisher|MB|source|version. Sources: c Homebrew cask, a App Store, m copied to
+   Applications, f Flatpak, n Snap, i AppImage, d the distribution's package, p part of the system */
+const RAW_MAC = `Spotify|Spotify AB|420|c|1.2.52
+Visual Studio Code|Microsoft|560|c|1.96.0
+Firefox|Mozilla|390|c|133.0
+Brave Browser|Brave Software|690|m|1.84.112
+Discord|Discord Inc.|410|m|0.0.330
+Obsidian|Dynalist Inc.|380|c|1.7.7
+Pages|Apple|560|a|14.2
+Numbers|Apple|510|a|14.2
+Keynote|Apple|720|a|14.2
+Final Cut Pro|Apple|6200|a|11.0
+Logic Pro|Apple|2400|a|11.1
+Xcode|Apple|11800|a|16.2
+OBS|OBS Project|520|c|31.0.0
+Rectangle|Ryan Hanson|18|c|0.85
+Figma|Figma, Inc.|360|m|125.10.8
+Zoom|Zoom Video Communications|290|m|6.3.0
+Slack|Slack Technologies|510|a|4.41
+Steam|Valve|160|m|4.0
+Blender|Blender Foundation|1100|c|4.3.1
+VLC|VideoLAN|140|c|3.0.21
+Docker|Docker Inc.|2100|c|4.37.0
+Postman|Postman, Inc.|520|c|11.72.4
+1Password|AgileBits|330|a|8.10.56
+Notion|Notion Labs|420|m|4.2.0
+Kontakt 8|Native Instruments|1480|m|8.2.0
+Serum 2|Xfer Records|860|m|2.0.14
+Safari|Apple|210|p|18.2`;
+const RAW_LINUX = `Firefox|Mozilla|250|n|133.0
+Spotify|Spotify AB|310|n|1.2.50
+Visual Studio Code|Microsoft|420|d|1.96.0
+GIMP|The GIMP Team|380|f|2.10.38
+Discord|Discord Inc.|280|f|0.0.76
+OBS Studio|OBS Project|320|f|31.0.0
+Obsidian|Dynalist Inc.|190|i|1.7.7
+Steam|Valve|60|d|1.0.0.81
+Blender|Blender Foundation|900|f|4.3.1
+VLC media player|VideoLAN|90|d|3.0.21
+LibreOffice|The Document Foundation|780|d|24.8.3
+Inkscape|Inkscape Project|260|f|1.4
+Kdenlive|KDE|210|f|24.12.0
+Thunderbird|Mozilla|240|n|128.5
+Telegram Desktop|Telegram FZ-LLC|120|f|5.9.0
+Krita|Krita Foundation|330|i|5.2.6
+Bitwarden|Bitwarden Inc.|200|n|2024.12.0
+Signal|Signal Messenger|300|f|7.36.0
+Cursor|Anysphere|440|i|0.44.9
+Zoom|Zoom Video Communications|410|f|6.3.0
+Heroic Games Launcher|Heroic|210|f|2.15.2
+Files|The GNOME Project|12|p|47.1
+Settings|The GNOME Project|20|p|47.2`;
+const RAW = POSIX ? (MAC ? RAW_MAC : RAW_LINUX) : `FL Studio 2025|Image-Line|2840|w|25.1.3.5570
 iZotope Ozone 12|iZotope|1930|w|12.0.1
 iZotope RX 11 Audio Editor|iZotope|2410|w|11.1.0
 iZotope Neutron 5|iZotope|780|w|5.0.2
@@ -160,6 +218,17 @@ const PROGRAMS = RAW.split('\n').map((l, i) => {
     audio: AUDIO.test(pub),
   };
 });
+/* the sample's macOS / Linux apps: where they came from, how they go */
+const slugOf = n => n.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const SRC = { c: 'Homebrew', a: 'App Store', m: T('Application'), f: 'Flatpak', n: 'Snap', i: 'AppImage', d: T('Package') };
+if (POSIX) PROGRAMS.forEach(p => {
+  const k = p.kind, slug = slugOf(p.name), id = `com.${slugOf(p.pub.split(/[ ,]/)[0])}.${slug.replace(/-/g, '')}`;
+  p.store = false; p.silent = k !== 'p'; p.arch = SRC[k] || (MAC ? T('Application') : T('Package')); p.bid = id;
+  p.loc = MAC ? `/Applications/${p.name}.app` : k === 'f' ? `/home/you/.local/share/flatpak/app/${id}` : k === 'n' ? `/snap/${slug}` : k === 'i' ? `/home/you/Applications/${p.name.replace(/\s+/g, '')}-${p.ver}.AppImage` : '';
+  p.kindLabel = { c: T('Homebrew cask'), a: T('Mac App Store'), m: T('Copied to Applications'), f: T('Flatpak ({where})', { where: T('just you') }), n: 'Snap', i: 'AppImage', d: T("The system's package ({name})", { name: slug }) }[k] || '';
+  p.cmd = { c: `brew uninstall --cask ${slug}`, f: `flatpak uninstall --user ${id}`, n: `snap remove ${slug}`, d: `pkexec apt-get remove ${slug}` }[k] || T('Moved to the Trash');
+  if (k === 'p') p.protLabel = MAC ? T('Part of macOS') : T('Part of the system');
+});
 /* English values the engine sends (and caches) that are shown as they are */
 const ENGINE_TEXT = { '32-bit': T('32-bit'), '64-bit': T('64-bit'), 'Current user': T('Current user'), 'Built into the program': T('Built into the program') };
 const totalGB = () => PROGRAMS.reduce((a, p) => a + p.mb, 0) / 1024;
@@ -179,6 +248,25 @@ function leftoversFor(p) {
   const samePub = PROGRAMS.filter(x => x.pub === p.pub && x !== p).length;
   const L = [];
   const add = (type, path, conf, why, mb = 0, personal = false) => L.push({ id: 'l' + L.length + '_' + p.id, type, path, conf, why, mb, personal, prog: p.name });
+  if (POSIX) {
+    const ID = T("Named after the app's id"), NAME = T('Named like the app'), slug = slugOf(s), bid = p.bid || `com.${slugOf(pubS)}.${slug.replace(/-/g, '')}`;
+    if (MAC) {
+      const lib = '~/Library/';
+      add('folder', `${lib}Application Support/${bid}`, 95, ID, 5 + rnd() * 120);
+      add('folder', `${lib}Caches/${bid}`, 95, ID, 20 + rnd() * 400);
+      add('folder', `${lib}Preferences/${bid}.plist`, 95, ID);
+      add('folder', `${lib}Saved Application State/${bid}.savedState`, 95, ID, rnd() * 2);
+      if (rnd() > .5) add('folder', `${lib}LaunchAgents/${bid}.helper.plist`, 95, ID);
+      if (p.kind === 'a') add('personal', `${lib}Containers/${bid}`, 95, ID, 30 + rnd() * 300, true);
+      add('folder', `${lib}Application Support/${s}`, 60, NAME, 2 + rnd() * 60);
+    } else {
+      if (p.kind === 'f') add('personal', `~/.var/app/${bid}`, 95, ID, 30 + rnd() * 300, true);
+      if (p.kind === 'n') add('personal', `~/snap/${slug}`, 95, ID, 30 + rnd() * 300, true);
+      add('folder', `~/.config/${p.kind === 'd' ? slug : s}`, p.kind === 'd' ? 80 : 60, NAME, 1 + rnd() * 40);
+      add('folder', `~/.cache/${slug}`, 60, NAME, 10 + rnd() * 200);
+    }
+    return L;
+  }
   if (p.store) {
     add('folder', `C:\\Users\\user\\AppData\\Local\\Packages\\${s.replace(/\s+/g, '')}_8wekyb3d8bbwe`, 95, T('Store package data; Windows does not delete it when removing the app'), 40 + rnd() * 200);
     add('reg', `HKCU\\Software\\Classes\\Local Settings\\...\\${s.replace(/\s+/g, '')}`, 84, T('Package settings with the same identifier'));
@@ -452,10 +540,12 @@ function openFlow(progs, opts = {}) {
   f.addEventListener('click', e => { if (e.target.closest('[data-x]')) close(); });
   /* 1. mode */
   const LVL_HINT = { safe: T('Only what surely belongs to the program: its folder, shortcuts and keys with its name.'), moderate: T('Searches folders, shortcuts, registry, tasks, services and firewall. Recommended.'), advanced: T('Also checks file types, COM components, PATH and the installer registry. A deeper review.') };
+  const LVL_POSIX = { safe: T('Only what is named after the app itself.'), moderate: T('Also what is named after the app in your folders. Recommended.'), advanced: T('Also folders that are only named like the app: check them before removing.') };
+  if (POSIX) { Object.assign(LVL_HINT, LVL_POSIX); mode = 'silent'; }
   function stepMode() {
     const dir = setStep(0);
     const can = { silent: progs.every(p => p.silent || p.store), forced: !prot };
-    swap(body, `<div class="mcards">
+    swap(body, `<div class="mcards"${POSIX ? ' hidden' : ''}>
         <button class="mcard${mode === 'normal' ? ' on' : ''}" data-m="normal"><span class="mi">${ic('play')}</span><b>${MODE_NAME.normal}</b><span>${T('Opens the official uninstaller, with its windows, as if you ran it from Windows.')}</span></button>
         <button class="mcard${mode === 'silent' ? ' on' : ''}" data-m="silent"${can.silent ? '' : ' disabled'}><span class="mi">${ic('silent')}</span><b>${MODE_NAME.silent}</b><span>${can.silent ? T('No windows or questions. This installer supports it.') : T('This installer does not support silent mode.')}</span></button>
         <button class="mcard${mode === 'forced' ? ' on' : ''}" data-m="forced"${can.forced ? '' : ' disabled'}><span class="mi">${ic('force')}</span><b>${MODE_NAME.forced}</b><span>${can.forced ? T('For programs with a broken uninstaller: the scanner removes everything.') : T('Not available for protected components.')}</span></button></div>
@@ -465,7 +555,7 @@ function openFlow(progs, opts = {}) {
       const sg = $('.seg', body); wireSeg(sg, v => { level = v; $('#lvlHint', body).textContent = LVL_HINT[v]; });
     });
     body.onclick = e => { const c = e.target.closest('.mcard'); if (!c || c.disabled) return; mode = c.dataset.m; $$('.mcard', body).forEach(x => x.classList.toggle('on', x === c)); anim($('.mi', c), [{ transform: 'scale(.7) rotate(-12deg)' }, { transform: 'none' }], { d: 420, e: EASE.spring }); };
-    setFoot(`<span class="t">${one && one.silent ? T('This program supports <b>silent uninstall</b>.') : T('A restore point is created before anything is touched.')}</span><button class="btn ghost" data-x>${T('Cancel')}</button><button class="btn pri lg" id="rfGo">${T('Start')}</button>`);
+    setFoot(`<span class="t">${POSIX ? T('It is removed the way it was installed; what it leaves behind goes to the quarantine.') : one && one.silent ? T('This program supports <b>silent uninstall</b>.') : T('A restore point is created before anything is touched.')}</span><button class="btn ghost" data-x>${T('Cancel')}</button><button class="btn pri lg" id="rfGo">${T('Start')}</button>`);
     let armed = 0;
     $('#rfGo', f).onclick = e => {
       /* a Store app has no uninstaller to skip: forced removes its package like the other modes (the engine), so it
@@ -483,10 +573,10 @@ function openFlow(progs, opts = {}) {
   }
   /* ---------- real path: a single engine task, and the UI follows its steps ---------- */
   /* English on purpose: they are compared with the engine's step label (data.label); shown through T() */
-  const SCAN_STEPS = ['Files and folders', 'Shortcuts', 'Registry by name', 'Services, tasks, startup and firewall', 'File types and COM components'];
+  const SCAN_STEPS = POSIX ? ['Files and folders', 'Shortcuts'] : ['Files and folders', 'Shortcuts', 'Registry by name', 'Services, tasks, startup and firewall', 'File types and COM components'];
   async function realRun() {
     busy = true; let dir = setStep(1);
-    swap(body, `<div class="checks">${ckRow('rp', 'restore', T('Restore point'), T('In case you want to go back'))}${ckRow('close', 'x', T('Close {name}', { name: one.name }), T('If it is open, it is closed gently'))}${ckRow('inst', 'eye', T('Official uninstaller'), one.store ? T('The Store package is removed') : T('It runs and all its processes are awaited'))}</div>`, dir, () => stagger($$('.ck', body), 40, 60));
+    swap(body, `<div class="checks">${POSIX ? '' : ckRow('rp', 'restore', T('Restore point'), T('In case you want to go back'))}${ckRow('close', 'x', T('Close {name}', { name: one.name }), T('If it is open, it is closed gently'))}${ckRow('inst', 'eye', POSIX ? T('Remove the app') : T('Official uninstaller'), POSIX ? esc(one.kindLabel || '') : one.store ? T('The Store package is removed') : T('It runs and all its processes are awaited'))}</div>`, dir, () => stagger($$('.ck', body), 40, 60));
     setFoot(`<span class="t">${T('Preparing. This takes a few seconds.')}</span><button class="btn ghost" id="rfCancel">${T('Cancel')}</button>`);
     let uninShown = false, scanShown = false, lastLabel = '', arcT = .08;
     const sp = new Spring(0, 60, 14); const t2 = dt => { sp.t = arcT; sp.step(dt); const a = $('#rfArc', body); if (a) a.style.strokeDashoffset = (326.7 * (1 - sp.v)).toFixed(2); };
@@ -704,7 +794,7 @@ function renderPrograms(el, ctx) {
   /* a click on a column's header sorts (SH.sortable); the usual order is by name */
   const srt = SH.sortable({ name: { get: p => p.name }, ver: { get: p => p.ver }, mb: { get: p => p.mb || null, type: 'num' }, date: { get: p => p.date, type: 'date' } }, { key: 'remover.programs', onChange: () => apply(true) });
   el.innerHTML = `<div class="rv-left pan rv-listwrap" data-asm><div class="rv-tools"><label class="field">${ic('search')}<input id="rpQ" placeholder="${T('Search for a program or publisher')}" spellcheck="false"></label>
-      ${segHTML([['all', TC('All')], ['recent', T('Recent')], ['big', TC('Large')], ['store', T('Store')], ['sys', T('System')]], 'all')}<span class="cnt" id="rpCnt"></span></div>
+      ${segHTML([['all', TC('All')], ['recent', T('Recent')], ['big', TC('Large')], ...(POSIX ? [] : [['store', T('Store')]]), ['sys', T('System')]], 'all')}<span class="cnt" id="rpCnt"></span></div>
     <div class="tbl-head rv-cols">${srt.th('name', T('Program'))}${srt.th('ver', T('Version'))}${srt.th('mb', T('Size'))}${srt.th('date', T('Installed'))}</div>
       <div class="rv-scroll" id="rpList"></div></div>
     <div class="pan rv-detail" data-asm><div class="rv-dscroll" id="rpDetail"></div></div>`;
@@ -745,18 +835,18 @@ function renderPrograms(el, ctx) {
   function select(p, row) {
     if (!p) return; selected = p; $$('.pr.sel', list).forEach(x => x.classList.remove('sel')); if (row) row.classList.add('sel');
     swap(det, `<div class="rd-top">${pi(p, true)}<div style="min-width:0"><h3>${esc(p.name)}</h3><div class="who">${esc(p.pub)}</div></div></div>
-      <div class="rd-chips">${p.arch ? `<span class="chip">${typeof p.arch === 'number' ? T('{n}-bit', { n: p.arch }) : esc(ENGINE_TEXT[p.arch] || p.arch)}</span>` : ''}${p.store ? '<span class="chip acc">Microsoft Store</span>' : ''}${p.prot ? `<span class="chip warn">${T('Protected')}</span>` : ''}${p.silent && !p.prot ? `<span class="chip ok">${T('Supports silent mode')}</span>` : ''}${p.audio ? `<span class="chip">${T('Audio plugins')}</span>` : ''}</div>
+      <div class="rd-chips">${p.arch ? `<span class="chip">${typeof p.arch === 'number' ? T('{n}-bit', { n: p.arch }) : esc(ENGINE_TEXT[p.arch] || p.arch)}</span>` : ''}${p.store ? '<span class="chip acc">Microsoft Store</span>' : ''}${p.prot ? `<span class="chip warn">${T('Protected')}</span>` : ''}${p.silent && !p.prot && !POSIX ? `<span class="chip ok">${T('Supports silent mode')}</span>` : ''}${p.audio ? `<span class="chip">${T('Audio plugins')}</span>` : ''}</div>
       <dl><dt>${T('Version')}</dt><dd>${esc(p.ver || '—')}</dd><dt>${T('Installed')}</dt><dd>${fmtDate(p.date)}</dd><dt>${T('Size on disk')}</dt><dd>${fmtMB(p.mb)}</dd>${p.kindLabel ? `<dt>${T('Installer')}</dt><dd>${esc(ENGINE_TEXT[p.kindLabel] || p.kindLabel)}</dd>` : ''}<dt>${T('Location')}</dt><dd>${esc(p.loc || '—')}</dd><dt>${T('Uninstaller')}</dt><dd id="rdCmd">${esc(p.cmd || (REAL() ? T('Checking…') : '—'))}</dd></dl>
       ${p.broken || p.noUninst ? `<div class="rnote">${T('The official uninstaller is missing or broken: use forced mode, which removes everything with the leftover scanner.')}</div>` : ''}<div id="rdProcs"></div>
-      ${p.prot ? `<div class="rnote">${T('Other programs may need it (runtimes, drivers, antivirus, VPN). It can be removed, but without forced mode and with a limited leftover search.')}</div>` : ''}
-      <div class="rd-acts"><button class="btn pri lg" data-a="un">${ic('remover')}${T('Uninstall')}</button><div class="row2"><button class="btn sec" data-a="loc">${ic('folder')}${T('Location')}</button><button class="btn sec" data-a="web">${ic('globe')}${T('Search online')}</button></div></div>`);
+      ${p.prot ? `<div class="rnote">${POSIX ? esc(T('{why}: StellarHub does not remove it, so nothing the system needs goes with it.', { why: p.protLabel || T('Part of the system') })) : T('Other programs may need it (runtimes, drivers, antivirus, VPN). It can be removed, but without forced mode and with a limited leftover search.')}</div>` : ''}
+      <div class="rd-acts"><button class="btn pri lg" data-a="un"${POSIX && p.prot ? ' disabled' : ''}>${ic('remover')}${T('Uninstall')}</button><div class="row2"><button class="btn sec" data-a="loc">${ic('folder')}${T('Location')}</button><button class="btn sec" data-a="web">${ic('globe')}${T('Search online')}</button></div></div>`);
     if (REAL() && p.eid) {
       const want = p; SH.engine('remover', 'details', p.eid).then(async d => {
         if (!d || selected !== want) return;
         want.cmd = d.uninstall_string || d.command || (want.store ? T('Remove the Store package') : T('None'));
         for (let i = 0; i < 40 && !$('#rdCmd', det); i++) await wait(30);
         const c = $('#rdCmd', det); if (c && selected === want) { c.textContent = want.cmd; anim(c, [{ opacity: 0 }, { opacity: 1 }], { d: 260 }); }
-        const pr = $('#rdProcs', det); if (pr && d.processes && d.processes.length && selected === want) pr.innerHTML = `<div class="rnote">${T('It is open ({names}). It will be closed gently before uninstalling.', { names: esc(d.processes.map(x => x.name).slice(0, 3).join(', ')) })}</div>`;
+        const pr = $('#rdProcs', det); if (pr && d.processes && d.processes.length && selected === want) pr.innerHTML = `<div class="rnote">${(POSIX && !MAC ? T('It is open ({names}). Close it before uninstalling.', { names: esc(d.processes.map(x => x.name).slice(0, 3).join(', ')) }) : '') || T('It is open ({names}). It will be closed gently before uninstalling.', { names: esc(d.processes.map(x => x.name).slice(0, 3).join(', ')) })}</div>`;
       }).catch(e => { const c = $('#rdCmd', det); if (c) c.textContent = jobErr(e); });
     }
   }
@@ -788,7 +878,7 @@ function renderBatch(el) {
   const srt = SH.sortable({ name: { get: p => p.name }, mb: { get: p => p.mb || null, type: 'num' }, date: { get: p => p.date, type: 'date' } }, { key: 'remover.batch', onChange: () => reorder() });
   el.innerHTML = `<div class="rv-left pan rv-listwrap" data-asm><div class="rv-tools"><label class="field">${ic('search')}<input id="rbQ" placeholder="${T('Filter programs')}" spellcheck="false"></label><span class="cnt" id="rbCnt"></span></div>
     <div class="tbl-head rv-cols">${ALLCHK('id="rbAll"', T('Select all programs'))}${srt.th('name', T('Program'))}${srt.th('mb', T('Size'))}${srt.th('date', T('Installed'))}</div><div class="rv-scroll" id="rbList"></div></div>
-    <div class="pan rq" data-asm><h4 class="pan-h">${T('Uninstall queue')} <em id="rbN">0</em></h4><div class="opts">${segHTML([['silent', T('Silent when possible')], ['normal', T('With windows')]], 'silent')}</div>
+    <div class="pan rq" data-asm><h4 class="pan-h">${T('Uninstall queue')} <em id="rbN">0</em></h4><div class="opts"${POSIX ? ' hidden' : ''}>${segHTML([['silent', T('Silent when possible')], ['normal', T('With windows')]], 'silent')}</div>
       <div class="list" id="rbQueue">${QUEUE_EMPTY}</div>
       <div class="rq-stall" id="rbStall" role="alert" hidden></div>
       <div class="rd-acts"><p class="rq-say" id="rbSay" aria-live="polite" hidden></p><button class="btn pri lg" id="rbGo" disabled>${ic('remover')}<span class="bl">${T('Uninstall')}</span></button><button class="btn ghost" id="rbStop" hidden title="${esc(T('StellarHub stops waiting for the uninstaller that is running (it stays open, nothing is closed) and does not start the rest.'))}">${ic('x')}${T('Stop the batch')}</button></div></div>`;
@@ -887,7 +977,7 @@ function renderBatch(el) {
     ps.forEach(p => setChip(p, T('Waiting')));
     if (REAL()) {
       const byId = new Map(ps.map(p => [p.eid, p]));
-      goSay(T('Getting ready…'));
+      if (POSIX) goSay(T('Uninstalling…'), 'remover'); else goSay(T('Getting ready…'));
       let rpT0 = 0, rpTimer = 0, rpToast = false;
       const rpStop = () => { clearInterval(rpTimer); rpTimer = 0; };
       const rpLine = () => T('Creating the restore point ({time}). This can take a few minutes.', { time: mmss((Date.now() - rpT0) / 1000) });
@@ -1108,7 +1198,7 @@ function renderQuarantine(el) {
       <div class="days">${T('Empties itself after')} ${segHTML([['7', T('{n} days', { n: 7 })], ['14', T('{n} days', { n: 14 })], ['30', T('{n} days', { n: 30 })]], String(qDays))}</div><button class="btn danger" id="qzEmpty">${ic('trash')}${T('Empty now')}</button></div>
     <div class="qz-grid"><div class="pan qz-main" data-asm><h4>${T('Saved uninstalls')} <em>${T('click to see each item')}</em></h4><div class="tbl-head qz-th" id="qzTh" hidden><span></span><span></span>${srtQ.th('name', T('Program'))}${srtQ.th('mb', T('Size'))}${srtQ.th('left', T('Time left'))}<span></span></div><div id="qzList" class="qz-list"></div></div>
       <div class="pan qz-side" data-asm><h4>${T('What is saved')}</h4><div class="qz-types" id="qzTypes"></div>
-        <p class="qz-note"><span class="qz-kept" id="qzKept" hidden></span>${T('Each item is saved exactly as it was: files, registry keys as .reg, and tasks and services with their settings. Restoring puts them back in place.')}</p></div></div></div>`;
+        <p class="qz-note"><span class="qz-kept" id="qzKept" hidden></span>${POSIX ? T('Each item is saved exactly as it was, files and folders. Restoring puts them back in place, never over something that is there now.') : T('Each item is saved exactly as it was: files, registry keys as .reg, and tasks and services with their settings. Restoring puts them back in place.')}</p></div></div></div>`;
   const listEl = $('#qzList', el);
   const tot = () => { const items = sessions.flatMap(s => s.items); $('#qzS', el).textContent = sessions.length; $('#qzI', el).textContent = items.length; $('#qzM', el).textContent = fmtMB(items.reduce((a, l) => a + l.mb, 0));
     const by = {}; items.forEach(l => { by[l.type] = (by[l.type] || 0) + 1; }); const mx = Math.max(1, ...Object.values(by));
@@ -1128,7 +1218,7 @@ function renderQuarantine(el) {
     if (!a) { if (e.target.closest('.qs-h')) { qs.classList.toggle('open'); if (qs.classList.contains('open')) stagger($$('.qit', qs).slice(0, 12), 80, 20); } return; }
     if (a.disabled) return;
     const busyBtn = (b, txt) => { b.disabled = true; b.classList.add('rv-busy'); b.innerHTML = `<span class="rv-spin"></span><span class="rv-bl">${esc(txt)}</span>`; };
-    const onProg = b => m => { const l = String(m.text || '').split('\\').pop(); const x = $('.rv-bl', b); if (x) x.textContent = l ? T('Restoring… {label}', { label: l }) : T('Restoring…'); if (l) b.title = m.text; };
+    const onProg = b => m => { const l = baseName(m.text); const x = $('.rv-bl', b); if (x) x.textContent = l ? T('Restoring… {label}', { label: l }) : T('Restoring…'); if (l) b.title = m.text; };
     if (a.dataset.a === 'all' || a.dataset.a === 'one') {
       SH.sound('undo');  /* putting it back from the quarantine */
       const html = a.innerHTML; busyBtn(a, T('Restoring…'));
@@ -1280,11 +1370,11 @@ SH.module({
   id: 'remover', real: true,
   actions(el, ctx) {
     ctxRef = ctx;
-    el.innerHTML = `<button class="btn ghost" id="rvExport">${ic('export')}${T('Export list')}</button><button class="btn sec" id="rvHunt">${ic('crosshair')}${T('Hunter mode')}</button>`;
-    $('#rvHunt', el).addEventListener('click', hunter);
+    el.innerHTML = `<button class="btn ghost" id="rvExport">${ic('export')}${T('Export list')}</button>${SH.has('remover.hunter') ? `<button class="btn sec" id="rvHunt">${ic('crosshair')}${T('Hunter mode')}</button>` : ''}`;
+    const hb = $('#rvHunt', el); if (hb) hb.addEventListener('click', hunter);
     $('#rvExport', el).addEventListener('click', async () => {
       if (!REAL()) { SH.toast(T('List of {n} programs saved to Documents (simulated).', { n: PROGRAMS.length })); return; }
-      try { const path = await SH.engine('remover', 'export_programs'); if (path) SH.toast(T('List saved to {file}.', { file: path.split('\\').pop() })); } catch (err) { SH.toast(jobErr(err), { kind: 'error' }); }
+      try { const path = await SH.engine('remover', 'export_programs'); if (path) SH.toast(T('List saved to {file}.', { file: baseName(path) })); } catch (err) { SH.toast(jobErr(err), { kind: 'error' }); }
     });
   },
   renderTab(tab, el, ctx) {
@@ -1300,8 +1390,8 @@ SH.module({
 });
 SH.actions.add([
   { t: T('Batch uninstall'), go: 'remover', tab: 'batch', ic: 'list' },
-  { t: T('Watch a program install'), go: 'remover', tab: 'watch', ic: 'eye' },
-  { t: T('Which program is this window (hunter mode)'), run: () => { SH.go('remover'); setTimeout(hunter, 650 * SH.motion()); }, ic: 'crosshair' },
+  { t: T('Watch a program install'), go: 'remover', tab: 'watch', ic: 'eye', when: () => SH.has('remover.watch') },
+  { t: T('Which program is this window (hunter mode)'), run: () => { SH.go('remover'); setTimeout(hunter, 650 * SH.motion()); }, ic: 'crosshair', when: () => SH.has('remover.hunter') },
   { t: T('See the largest programs'), go: 'remover', tab: 'programs', ic: 'sort' },
 ]);
 })();

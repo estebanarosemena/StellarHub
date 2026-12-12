@@ -493,5 +493,6 @@
   "Storage Checker and Program Updater check the PC as soon as you open them. Off: they show the last results and wait for you to press Analyze.": "Phân tích dung lượng và Cập nhật chương trình kiểm tra máy ngay khi bạn mở chúng. Tắt đi: chúng hiện kết quả lần trước và chờ bạn bấm Phân tích.",
   "Python, pywebview and {engine}; three.js for the 3D model; Unbounded and Onest fonts.": "Python, pywebview và {engine}; three.js cho mô hình 3D; font Unbounded và Onest.",
   "Clean caches and junk files and choose what starts with you. Every change can be undone.": "Dọn bộ nhớ đệm và tệp rác, chọn những gì khởi động cùng bạn. Mọi thay đổi đều có thể hoàn tác.",
-  "What can see you, what is open and how well {os} protects you.": "Những gì nhìn thấy bạn, những gì đang mở và {os} bảo vệ bạn tốt đến đâu."
+  "What can see you, what is open and how well {os} protects you.": "Những gì nhìn thấy bạn, những gì đang mở và {os} bảo vệ bạn tốt đến đâu.",
+  "Uninstall apps the way they were installed and clear what they leave in your folder, with a quarantine to undo.": "Gỡ ứng dụng theo đúng cách đã cài và dọn những gì chúng để lại trong thư mục của bạn, có khu cách ly để hoàn tác."
 }

@@ -493,5 +493,6 @@
   "Storage Checker and Program Updater check the PC as soon as you open them. Off: they show the last results and wait for you to press Analyze.": "Analisador de armazenamento e Atualizador de programas verificam o PC assim que você os abre. Desativado: mostram os últimos resultados e esperam você clicar em Verificar.",
   "Python, pywebview and {engine}; three.js for the 3D model; Unbounded and Onest fonts.": "Python, pywebview e {engine}; three.js para o modelo 3D; fontes Unbounded e Onest.",
   "Clean caches and junk files and choose what starts with you. Every change can be undone.": "Limpe caches e arquivos inúteis e escolha o que inicia com você. Toda alteração pode ser desfeita.",
-  "What can see you, what is open and how well {os} protects you.": "O que pode ver você, o que está aberto e o quanto o {os} protege você."
+  "What can see you, what is open and how well {os} protects you.": "O que pode ver você, o que está aberto e o quanto o {os} protege você.",
+  "Uninstall apps the way they were installed and clear what they leave in your folder, with a quarantine to undo.": "Desinstale apps do jeito que foram instalados e limpe o que deixam na sua pasta, com uma quarentena para desfazer."
 }

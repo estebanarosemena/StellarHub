@@ -493,5 +493,6 @@
   "Storage Checker and Program Updater check the PC as soon as you open them. Off: they show the last results and wait for you to press Analyze.": "ストレージ分析とプログラム更新は、開いた時点で PC をチェックします。オフ: 前回の結果を表示し、[分析] を押すまで待ちます。",
   "Python, pywebview and {engine}; three.js for the 3D model; Unbounded and Onest fonts.": "Python、pywebview、{engine}。3D モデルには three.js、フォントは Unbounded と Onest。",
   "Clean caches and junk files and choose what starts with you. Every change can be undone.": "キャッシュや不要なファイルを削除し、一緒に起動するものを選べます。すべての変更は元に戻せます。",
-  "What can see you, what is open and how well {os} protects you.": "何があなたを見ているか、何が公開されているか、{os} がどれだけ保護しているか。"
+  "What can see you, what is open and how well {os} protects you.": "何があなたを見ているか、何が公開されているか、{os} がどれだけ保護しているか。",
+  "Uninstall apps the way they were installed and clear what they leave in your folder, with a quarantine to undo.": "インストールしたときと同じ方法でアプリをアンインストールし、フォルダーに残ったものを片付けます。隔離区域から元に戻せます。"
 }

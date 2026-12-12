@@ -493,5 +493,6 @@
   "Storage Checker and Program Updater check the PC as soon as you open them. Off: they show the last results and wait for you to press Analyze.": "Аналіз сховища та Оновлення програм перевіряють комп'ютер, щойно ви їх відкриваєте. Вимк.: показують попередні результати та чекають натискання «Аналізувати».",
   "Python, pywebview and {engine}; three.js for the 3D model; Unbounded and Onest fonts.": "Python, pywebview та {engine}; three.js для 3D-моделі; шрифти Unbounded та Onest.",
   "Clean caches and junk files and choose what starts with you. Every change can be undone.": "Очищайте кеші й непотрібні файли та обирайте, що запускається разом із вами. Будь-яку зміну можна скасувати.",
-  "What can see you, what is open and how well {os} protects you.": "Що бачить вас, що відкрито та наскільки добре {os} вас захищає."
+  "What can see you, what is open and how well {os} protects you.": "Що бачить вас, що відкрито та наскільки добре {os} вас захищає.",
+  "Uninstall apps the way they were installed and clear what they leave in your folder, with a quarantine to undo.": "Видаляйте застосунки тим самим способом, яким їх було встановлено, і прибирайте те, що вони залишають у вашій папці, з карантином для скасування."
 }

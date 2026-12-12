@@ -17,9 +17,10 @@ MODULES = ("home", "monitor", "drivers", "remover", "updater", "hangar", "storag
            "benchmark", "tester", "autopilot")
 PORTABLE_MODULES = ("home", "monitor", "storage", "benchmark", "tester")
 # Phase 2 modules that have their macOS / Linux implementation (plan.md, phase 2; each one tested in CI on both)
-PHASE2_MODULES = ("updater", "hangar", "optimizer", "privacy")   # 2.1: Program Updater; 4.3.0: App Hangar
+PHASE2_MODULES = ("updater", "hangar", "optimizer", "privacy", "remover")   # 2.1: Program Updater; 4.3.0: App Hangar
 #   (platform/<os>/packages.py), Super Optimizer's Cleanup and Startup (platform/<os>/cleaner.py, startitems.py),
-#   Privacy & Security's Protection, Network and App permissions (engine/privacy_posix.py)
+#   Privacy & Security's Protection, Network and App permissions (engine/privacy_posix.py), Program Remover
+#   (engine/remover_posix.py, platform/<os>/uninstall.py)
 
 # Parts of a module, or of the app, that exist on some systems only. Windows: all True.
 FEATURES = {
@@ -62,6 +63,10 @@ FEATURES = {
     "privacy.tracking": "Privacy & Security > Tracking (Windows' telemetry and ads settings)",
     "privacy.persistence": "Privacy & Security > Auto-starts (and Settings' list of trusted auto-starts)",
     "privacy.quickScan": "Privacy & Security > Protection's Microsoft Defender quick scan",
+    # Program Remover (4.3.0): Programs, Batch, Quarantine and History exist everywhere; these are Windows' only
+    "remover.watch": "Program Remover > Watched install (snapshots of files, registry, services and tasks)",
+    "remover.hunter": "Program Remover > Hunter mode (the program behind a window or an .exe)",
+    "remover.restorePoint": "Program Remover > a restore point before uninstalling",
     "updater.components": "Program Updater > Components (.NET, Visual C++, WebView2, the BIOS card)",
     "updater.dev": "Program Updater > Development (pip, npm, Git, WSL)",
     # App Hangar (4.3.0): winget's options; elsewhere Homebrew / Flathub install the one way they have
@@ -82,6 +87,7 @@ _POSIX_FEATURES = {
     "optimizer.services": False, "optimizer.registry": False, "optimizer.repair": False,
     "optimizer.performance": False, "optimizer.debloat": False,
     "privacy.tracking": False, "privacy.persistence": False, "privacy.quickScan": False,
+    "remover.watch": False, "remover.hunter": False, "remover.restorePoint": False,
     "sensors.cpuTemp": False,
 }
 _TABLE = {
@@ -100,7 +106,7 @@ ENGINE = {
     "benchmark": "benchmark", "debloat": "optimizer.debloat", "drivers": "drivers", "fakepc": True, "hangar": "hangar",
     "health": "health", "jobs": True, "lhm": "cpuTempOffer", "monitor": "monitor", "ntfs": "storage.fastScan",
     "optimizer": "optimizer", "optimizer_posix": "optimizer", "pcfit": True, "powerctl": False, "privacy": "privacy", "privacy_posix": "privacy", "profiles": "profiles", "ps": False,
-    "removal": "remover", "remover": "remover", "secstatus": False, "selfupdate": "selfUpdate",
+    "removal": False, "remover": "remover", "remover_posix": "remover", "secstatus": False, "selfupdate": "selfUpdate",
     "sensors": "cpuTempOffer", "startapps": False, "storage": "storage", "system": "home",
     "telemetry": True, "updater": "updater", "weekly": "weekly", "wevt": False, "wingetfail": "updater.winget",
     "wlan": False, "wmi": False,

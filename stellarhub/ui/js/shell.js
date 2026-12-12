@@ -1487,11 +1487,12 @@ addEventListener('keydown', e => {
    when the table hides something ('caps' is never emitted on Windows: nothing changes there). A module may also say
    what it is in this system's words (TAB_NAME: a tab's name; MOD_DESC: its description), e.g. the Program Updater's
    Windows tab is the system's own updates on macOS and Linux. */
-const TAB_CAP = { monitor: { health: 'monitor.health' }, updater: { store: 'updater.store', runtimes: 'updater.components', dev: 'updater.dev' }, optimizer: { services: 'optimizer.services', registry: 'optimizer.registry', repair: 'optimizer.repair', performance: 'optimizer.performance', debloat: 'optimizer.debloat' }, privacy: { tracking: 'privacy.tracking', persistence: 'privacy.persistence' } };
+const TAB_CAP = { monitor: { health: 'monitor.health' }, updater: { store: 'updater.store', runtimes: 'updater.components', dev: 'updater.dev' }, optimizer: { services: 'optimizer.services', registry: 'optimizer.registry', repair: 'optimizer.repair', performance: 'optimizer.performance', debloat: 'optimizer.debloat' }, privacy: { tracking: 'privacy.tracking', persistence: 'privacy.persistence' }, remover: { watch: 'remover.watch' } };
 const TAB_NAME = { updater: { windows: [() => !SH.has('updater.winget'), () => SH.t('System')] } };
 const MOD_DESC = { updater: [() => !SH.has('updater.winget'), () => SH.t('Your apps and the system up to date, in a single queue.')],
   optimizer: [() => !SH.has('optimizer.services'), () => SH.t('Clean caches and junk files and choose what starts with you. Every change can be undone.')],
-  privacy: [() => !SH.has('privacy.tracking'), () => SH.t('What can see you, what is open and how well {os} protects you.', { os: SH.osName })] };
+  privacy: [() => !SH.has('privacy.tracking'), () => SH.t('What can see you, what is open and how well {os} protects you.', { os: SH.osName })],
+  remover: [() => !SH.has('remover.watch'), () => SH.t('Uninstall apps the way they were installed and clear what they leave in your folder, with a quarantine to undo.')] };
 function applyCaps() {
   const list = SH.capsList(DOCK);
   if (list.join() !== dockNow) { dockBuild(list); dkAct.clear(); paintDockActs(); dotDirty = true; }

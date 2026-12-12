@@ -500,7 +500,10 @@ def _gpu_places(gpus):
 
 def _programs_count():
     """The same count as the Program Remover's Programs tab: every Win32 entry it lists (not just the ones with a unique
-    name) plus the Microsoft Store apps it knows about."""
+    name) plus the Microsoft Store apps it knows about. macOS / Linux: the apps remover_posix lists."""
+    if _platform.POSIX:
+        from . import remover_posix
+        return remover_posix.count()
     from .removal import programs as _pm, settings as _rs
     seen = set()
     try:
