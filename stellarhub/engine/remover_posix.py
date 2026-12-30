@@ -498,14 +498,14 @@ def quarantine_restore(job, sid, only=None):
     if not s:
         raise KeyError(tr("That uninstall is no longer in the quarantine"))
     paths = None
-    if only:
+    if only is not None:
         want = {int(i) for i in only}
         paths = [e["path"] for e in s["items"] if int(e["n"]) in want]
     job.progress(.1, tr("Restoring…"))
     r = U.q_restore(sid, paths)
     errs = [f"{_display(x['path'])}: " + (tr("something else is there now") if x["error"] == "exists" else x["error"])
             for x in r["failed"]]
-    _log("restore", sid, {"ok": len(r["restored"]), "failed": len(r["failed"]), "partial": bool(only)})
+    _log("restore", sid, {"ok": len(r["restored"]), "failed": len(r["failed"]), "partial": only is not None})
     return {"ok": len(r["restored"]), "failed": len(r["failed"]), "errors": errs, "needs_reboot": False}
 
 

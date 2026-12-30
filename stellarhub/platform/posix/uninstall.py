@@ -209,7 +209,7 @@ def q_restore(sid, only=None):
         m = _read_manifest(sid)
         if not m:
             raise KeyError(sid)
-        want = set(only) if only else None
+        want = None if only is None else set(only)
         restored, failed, keep = [], [], []
         for e in m.get("items") or []:
             if want is not None and e["path"] not in want:

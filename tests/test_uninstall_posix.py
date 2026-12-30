@@ -96,6 +96,13 @@ class Quarantine(Home):
         self.assertFalse(os.path.exists(its[0]["path"]))
         self.assertEqual(U.q_empty(), 1)
 
+    def test_restore_none_of_them(self):
+        its = self.items()
+        r = U.put_away("X", its)
+        self.assertEqual(U.q_restore(r["session"], only=[]), {"restored": [], "failed": []})
+        self.assertFalse(any(os.path.exists(i["path"]) for i in its))
+        self.assertEqual(U.q_sessions()[0]["count"], 2)
+
     def test_modes(self):
         its = self.items()
         trashed = []
