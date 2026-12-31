@@ -154,6 +154,19 @@ class Engine(unittest.TestCase):
         with self.assertRaises(KeyError):
             R.remove(Job(), res["scan"]["key"], ids)            # the scan is used once
 
+    def test_restore_the_same_item_twice(self):
+        R.programs()
+        res = R.scan(Job(), "app|/Applications/Tool.app", "moderate")
+        R.remove(Job(), res["key"], [i["id"] for i in res["items"]])
+        s = R.quarantine_list()[0]
+        self.assertEqual(s["count"], 2)
+        first, other = s["items"]
+        self.assertEqual(R.quarantine_restore(Job(), s["id"], [first["idx"]])["ok"], 1)
+        # it is back already: nothing to do, and the other one stays in the quarantine
+        self.assertEqual(R.quarantine_restore(Job(), s["id"], [first["idx"]])["ok"], 0)
+        self.assertFalse(os.path.exists(other["target"]))
+        self.assertEqual([i["target"] for i in R.quarantine_list()[0]["items"]], [other["target"]])
+
     def test_safe_level_and_exclusions(self):
         R.programs()
         R.set_settings({"exclusions": [os.path.join(self.home, "Library", "Caches")]})
